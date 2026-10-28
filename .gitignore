@@ -1,0 +1,10 @@
+src/assets/tokenizer.json 
+src/assets/tokenizer_config.json
+src/assets/config.json 
+src/assets/vocab.json 
+src/assets/
+build/ 
+cmake/ 
+.clangd/
+*.o 
+*.out
