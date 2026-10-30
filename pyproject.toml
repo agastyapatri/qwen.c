@@ -1,0 +1,19 @@
+[project]
+name = "qwen"
+version = "0.1.0"
+description = "Add your description here"
+readme = "README.md"
+authors = [
+    { name = "agastyapatri", email = "patriagastya5@gmail.com" }
+]
+requires-python = ">=3.14"
+dependencies = [
+    "transformers>=5.22.0",
+]
+
+[project.scripts]
+qwen = "qwen:main"
+
+[build-system]
+requires = ["uv_build>=0.13.5,<0.14.0"]
+build-backend = "uv_build"
