@@ -10,11 +10,12 @@ if __name__ == "__main__":
     ref_sentence_1: str = "Hello"
     ref_sentence_2: str = "Hello, this is a test of the qwen tokenizer"
     ref_sentence_3: str = "Has this sentence been tokenized?"
+    ref_sentence_4: str = "Thou hast made me endless, such is thy pleasure"
     ref_sentences: list[str] = [
         ref_sentence_1,
         ref_sentence_2,
-        ref_sentence_2,
-        ref_sentence_2,
+        ref_sentence_3,
+        ref_sentence_4,
     ]
     local_model_path = os.path.abspath("src/assets/")
     output_dump_dir = os.path.abspath("reference/intermediate_tensors")
