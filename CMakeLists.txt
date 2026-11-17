@@ -7,19 +7,28 @@ if(NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
 endif()
 set(CMAKE_C_EXTENSIONS OFF)
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
-set(CMAKE_C_STANDARD 17)
+set(CMAKE_C_STANDARD 23)
 set(CMAKE_C_STANDARD_REQUIRED ON)
 option(QWEN_NATIVE    "optimize for the host CPU (-march=native)" OFF)
+option(QWEN25		  "Building Qwen2.5-0.5B" ON)
 
 set(QWEN_SOURCES 
 	src/qwen.c 
+	src/utils.c
 )
+
 add_library(qwen STATIC ${QWEN_SOURCES})
 target_include_directories(qwen PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/src)
 if(QWEN_NATIVE)
 	target_compile_options(qwen PRIVATE -march=native)
 	message(STATUS "Building with -march=native")
 endif()
+
+if(QWEN25)
+	target_compile_definitions(qwen PRIVATE QWEN25=1)
+	message(STATUS "Building Qwen2.5-0.5B")
+endif()
+
 
 
 #	FINDING AND INCLUDING BLAS. BLIS IS ALSO SUPPORTED

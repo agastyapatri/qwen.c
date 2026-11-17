@@ -1,8 +1,9 @@
-import token
 from transformers import AutoModelForCausalLM, AutoTokenizer
 import json
 import torch
 import os
+
+torch.set_default_dtype(torch.float32)
 
 
 if __name__ == "__main__":
@@ -28,17 +29,29 @@ if __name__ == "__main__":
 
     #   loading the model locally
     model = AutoModelForCausalLM.from_pretrained(
-        local_model_path, local_files_only=True, torch_dtype="auto", device_map="cpu"
+        local_model_path,
+        local_files_only=True,
+        dtype=torch.float32,
+        device_map="cpu",
     )
 
+    REFERENCE_PROMPTS = {}
     for i in range(len(ref_sentences)):
         prompt = ref_sentences[i]
         inputs = tokenizer(prompt, return_tensors="pt")
+        REFERENCE_PROMPTS[i + 1] = {
+            "text": prompt,
+            # "tokens": inputs["input_ids"][0],
+            "tokens": ",".join([str(i.item()) for i in inputs["input_ids"][0]]),
+            "attention_mask": ",".join(
+                [str(i.item()) for i in inputs["attention_mask"][0]]
+            ),
+        }
 
         print("Executing forward pass and capturing the intermediate tensors....")
         with torch.no_grad():
             outputs = model(**inputs, output_hidden_states=True, return_dict=True)
-        hidden_states = outputs.hidden_states
+        hidden_states = [layer.float() for layer in outputs.hidden_states]
         print(f"\nCaptured {len(hidden_states)} intermediate tensor blocks")
         # Save embedding layer
         torch.save(
@@ -59,8 +72,7 @@ if __name__ == "__main__":
         print(
             f"\nSuccess! All intermediate tensors successfully dumped to '{output_dump_dir}'"
         )
-    ref_sentences_dict = {i + 1: ref_sentences[i] for i in range(len(ref_sentences))}
     with open(
         os.path.join(output_dump_dir, "prompts.json"), "w", encoding="utf-8"
     ) as file:
-        json.dump(ref_sentences_dict, file, indent=4, ensure_ascii=False)
+        json.dump(REFERENCE_PROMPTS, file, indent=4, ensure_ascii=False)

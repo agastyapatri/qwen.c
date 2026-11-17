@@ -9,11 +9,35 @@
      █████                                                
     ▒▒▒▒▒                                                 
 ```
+This is a from-scratch implementation of `alibaba/qwen2.5-0.5B` inference in C23. 
+
+##  A note on this project's dependencies
+I've tried to keep the dependencies as minimal as possible. I do still want this to be reasonably performant on my 4 year old laptop, and  unavoidably, I've had to rely on CBLAS. I've tested this inference lib on OpenBLAS and FLAME/BLIS; support for vendor-specific libs like MKL / Accelerate are not yet in the set of items to tackle. In the future, perhaps. 
+
+-   OpenBLAS / FLAME. Any CBLAS with a `cblas.h` or a `cblas_<blas_func>` interface should work, but testing that is yet to be done.
+-   `sse2neon.h` to enable cross-platform SIMD with 128 bit SSE instructions.
+
+
+##  A note on assets used 
+the qwen huggingface page has the following files that i've used: 
+-   `config.json`
+-   `tokenizer.json`
+-   `tokenizer_config.json`
+-   `model.safetensors`
+Before running, make sure to run `get_assets.py` which will download the required data into `src/assets`. 
 
 
 
 
-This is a from-scratch implementation of `alibaba/qwen2.5-0.5B` in C17.
+
+
+
+
+
+
+
+
+
 
 -   490M parameters 
 -   32768 token context window
@@ -124,9 +148,6 @@ The embedding table alone is ~136M parameters.
 7.  **Add the chat template** 
 
 8.  **Optional extentions:** Batched Prefill, int8 quantization, multithreading in the attention heads. 
-
-
-
 
 
 
