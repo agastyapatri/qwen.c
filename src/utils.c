@@ -10,6 +10,8 @@ QWEN_STATUS QWEN_ARGPARSE(int argc, char* argv[], QWEN_OPTION* options, size_t c
 	}
 	for(int i = 1; i < argc; i++){
 		char* arg = argv[i];
+		if(strlen(arg) > QWEN_ARG_MAX_LENGTH)
+			return QWEN_STR_BOUND_ERROR;
 		bool is_long = (arg[1] == '-');
 		bool is_short = !is_long;
 
@@ -60,6 +62,8 @@ QWEN_STATUS QWEN_ARGPARSE(int argc, char* argv[], QWEN_OPTION* options, size_t c
 						}
 					}
 					else if(options[j].dtype == ARG_STR){
+						if(strlen(option_value) > QWEN_INPUT_LENGTH)
+							return QWEN_STR_BOUND_ERROR;
 						*((const char**)options[j].target) = option_value;
 
 					}

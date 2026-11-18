@@ -18,12 +18,15 @@ typedef int64_t  i64;
 typedef float    f32;
 typedef double   f64;
 typedef _Float16 f16; 
+static constexpr int QWEN_INPUT_LENGTH = 256; 
+static constexpr int QWEN_ARG_MAX_LENGTH = 16; 
 
 //	error codes used throughout this project
 typedef enum {
 	QWEN_OK              ,		// no error
 	QWEN_ARG_FORMAT_ERROR,		// formatting issues with the way command line arguments are being provided
 	QWEN_OPT_ERROR       ,		// user provided a CLI flag which is not supported.
+	QWEN_STR_BOUND_ERROR ,		// length of the string exceeds its expected bounds
 } QWEN_STATUS;
 
 static inline void QWEN_ERROR(QWEN_STATUS status){
@@ -33,6 +36,9 @@ static inline void QWEN_ERROR(QWEN_STATUS status){
 			break;
 		case QWEN_OPT_ERROR:        
 			fprintf(stderr, "QWEN ERROR %d: Invalid / No option provided to the qwen CLI\n", status);
+			break;
+		case QWEN_STR_BOUND_ERROR:        
+			fprintf(stderr, "QWEN ERROR %d: Length of the string exceeds its expected bounds\n", status);
 			break;
 		case QWEN_OK: 
 			break;
@@ -97,8 +103,6 @@ static inline void QWEN_USAGE(QWEN_OPTION* options, size_t count){
 		fprintf(stdout, "\n");
 	}
 }
-
-
 
 
 
