@@ -5,7 +5,6 @@
 #include <cblas.h>
 #include "utils.h"
 
-static constexpr i32 ALIGNMENT =  64;
 static constexpr f32 ATTENTION_DROPOUT =  0.0;
 static constexpr i32 BOS_TOKEN_ID =  151643;
 static constexpr i32 EOS_TOKEN_ID =  151643;

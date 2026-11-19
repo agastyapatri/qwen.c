@@ -6,7 +6,7 @@
 QWEN_STATUS QWEN_ARGPARSE(int argc, char* argv[], QWEN_OPTION* options, size_t count){
 	//	no CLI arguments are passed, the only entry to argv is the program name;
 	if(argc == 1){
-		return QWEN_OPT_ERROR;
+		return QWEN_OK;
 	}
 	for(int i = 1; i < argc; i++){
 		char* arg = argv[i];
@@ -82,4 +82,84 @@ QWEN_STATUS QWEN_ARGPARSE(int argc, char* argv[], QWEN_OPTION* options, size_t c
 
 	return QWEN_OK;
 }
+
+QWEN_STATUS   qwen_arena_init(QWEN_ARENA* arena, size_t capacity){
+	CHECK_NULL(arena, QWEN_NULLPTR_ERROR);
+	arena->base = (u8*)aligned_alloc(MEMORY_ALIGNMENT, capacity);
+	CHECK_NULL(arena->base, QWEN_ALLOC_ERROR);
+	arena->capacity = capacity;
+	arena->offset = 0;
+	arena->peak   = 0;
+	return QWEN_OK;
+}
+
+
+void* qwen_arena_alloc(QWEN_ARENA* arena, size_t size){
+	if(!arena)
+		return nullptr;
+
+	//	aligning the offset to the next compatible address. This op discards at maximum MEMORY_ALIGNMENT - 1 bytes. 
+	size_t aligned_offset = (arena->offset + (MEMORY_ALIGNMENT - 1)) & ~(MEMORY_ALIGNMENT - 1);
+
+	//	checking if the new offset is compatible with the memory in the arena 
+	if((aligned_offset >= arena->capacity) || ((aligned_offset + size) > arena->capacity)){
+		return nullptr;
+	}
+	arena->offset = aligned_offset;
+
+
+	//	extracting the address of the target 
+	void* out = arena->base + arena->offset;
+
+	//	incrementing the offset and setting the peak usage 
+	arena->offset += size; 
+	if(arena->offset > arena->peak)
+		arena->peak = arena->offset;
+
+	return out;
+}
+
+size_t qwen_arena_mark(QWEN_ARENA* arena){
+	CHECK_NULL(arena, QWEN_NULLPTR_ERROR);
+	return arena->offset;
+}
+
+QWEN_STATUS   qwen_arena_destroy(QWEN_ARENA* arena){
+	CHECK_NULL(arena, QWEN_NULLPTR_ERROR);
+	CHECK_NULL(arena->base, QWEN_NULLPTR_ERROR);
+	free(arena->base);
+	arena->base = nullptr; 
+	arena->offset = 0;
+	arena->peak = 0; 
+	arena->capacity = 0;
+	return QWEN_OK;
+}
+
+
+QWEN_STATUS qwen_arena_reclaim(QWEN_ARENA* arena, size_t size){
+	CHECK_NULL(arena, QWEN_NULLPTR_ERROR);
+	CHECK_NULL(arena->base, QWEN_NULLPTR_ERROR);
+	if(size > arena->offset)
+		return QWEN_BOUNDS_ERROR;
+	arena->offset -= size;
+	return QWEN_OK;
+}
+
+
+
+QWEN_STATUS   qwen_arena_reset_to(QWEN_ARENA* arena, size_t mark){
+	CHECK_NULL(arena, QWEN_NULLPTR_ERROR);
+	CHECK_NULL(arena->base, QWEN_NULLPTR_ERROR);
+	if(mark > arena->offset){
+		return QWEN_BOUNDS_ERROR;
+	}
+	arena->offset  = mark;
+	return QWEN_OK;
+
+}
+
+
+
+
+
 

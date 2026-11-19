@@ -2,8 +2,11 @@
 #include <stdlib.h>
 #include "utils.h"
 
+
+
+
 int main(int argc, char* argv[]){
-	QWEN_CONFIG config = {.temperature = 999.f, .top_p = 888.f, .top_k = 777.f, .input = "testprompt", .seed = 555};
+	QWEN_CONFIG config = {.temperature = 0.0f, .top_p = 0.9f, .top_k = 0.9f, .input = nullptr, .seed = 0};
 	QWEN_OPTION options[] = {
 		{.short_name = 'h', .long_name = "help",        .dtype = ARG_STR,  .help = "Print the usage of the qwen CLI", .target = nullptr},
 		{.short_name = 't', .long_name = "temperature", .dtype = ARG_FLOAT,  .help = "Sampling temperature, default = 0.0f", .target = &(config.temperature)},
@@ -19,21 +22,44 @@ int main(int argc, char* argv[]){
 		QWEN_USAGE(options, arg_count);
 		return EXIT_FAILURE;
 	}
-	printf("%f\n", config.temperature);
-	printf("%f\n", config.top_p);
-	printf("%f\n", config.top_k);
-	printf("%s\n", config.input);
-	printf("%d\n", config.seed);
+
+	QWEN_ARENA arena; 
+	status = qwen_arena_init(&arena, 1*KiB);
+	CHECK_STATUS(status);
+	// float* ten_floats = nullptr;
+	// status = qwen_arena_alloc(&arena, (void**)&ten_floats,  10*sizeof(float)); // 40 bytes, or 4 times the alignment tiles, exactly.
+	// CHECK_STATUS(status)
+
+
+	//	the offset is now at 40
+	f32* ten_floats = qwen_arena_alloc(&arena, 10*sizeof(float));
+	if(!ten_floats){
+		perror("Memory allocation failed; mismatch between arena capacity, buffer request size\n");
+		return EXIT_FAILURE;
+	}
+
+
+
+	// the offset gets aligned to 64, and then bumped up to (160+64) = 224
+	f64* twenty_doubles = qwen_arena_alloc(&arena, 20*sizeof(f64));
+	printf("%ld\n", arena.offset);
+	printf("%ld\n", arena.peak);
 
 
 
 
 
-	printf("\n\nSTATUS: %d\n", status);
 
 
 
 
 
+
+
+
+
+
+	status = qwen_arena_destroy(&arena);
+	CHECK_STATUS(status);
 	return EXIT_SUCCESS;
 }
