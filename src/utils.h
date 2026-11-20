@@ -23,29 +23,46 @@ typedef _Float16 f16;
 //	buffer sizes to prevent overloads
 static constexpr int QWEN_INPUT_LENGTH = 256; 
 static constexpr int QWEN_ARG_MAX_LENGTH = 16; 
-static constexpr size_t MEMORY_ALIGNMENT =  64;
+
+
+//	Apple M-series chips have differently sized cache lines than linux 
+#ifdef __APPLE__
+	static constexpr size_t MEMORY_ALIGNMENT =  128;
+#elifdef __linux__
+	static constexpr size_t MEMORY_ALIGNMENT =  64;
+#else 
+	#error "Unsupported Platform"
+#endif
 
 
 //	memory sizes for QWEN_ARENA
 static constexpr size_t KiB = 1024;
 static constexpr size_t MiB = 1024*KiB; 
 static constexpr size_t GiB = 1024*MiB; 
-#define CHECK_STATUS(status) \
-	if(status != QWEN_OK){   \
-		QWEN_ERROR(status);  \
-		return EXIT_FAILURE; \
-	}
+
+
+//	convenience macros
+#define CHECK_STATUS(expr) do { QWEN_STATUS s_ = (expr); if (s_ != QWEN_OK) { QWEN_ERROR(s_); return EXIT_FAILURE; } } while (0)
 #define CHECK_NULL(ptr, error_code)	if(!ptr) return error_code;
+
+// better error messages
+#define QWEN_FAIL(code, ...) do { \
+    fprintf(stderr, "%s:%d %s(): ", __FILE__, __LINE__, __func__); \
+    fprintf(stderr, __VA_ARGS__); fputc('\n', stderr); \
+    return (code); } while (0)
 
 //	error codes used throughout this project
 typedef enum {
-	QWEN_OK              ,		// no error
-	QWEN_ARG_FORMAT_ERROR,		// formatting issues with the way command line arguments are being provided
-	QWEN_OPT_ERROR       ,		// user provided a CLI flag which is not supported.
-	QWEN_STR_BOUND_ERROR ,		// length of the string exceeds its expected bounds
-	QWEN_ALLOC_ERROR     , 		// memory allocation error for the arena
-	QWEN_NULLPTR_ERROR   ,      // argument provided to the function is a NULL or a nullptr;
-	QWEN_BOUNDS_ERROR    ,      // argument provided overflows / underflows a bound.
+	QWEN_OK                 = 0,		// no error
+	QWEN_ARG_FORMAT_ERROR   = -1,	// formatting issues with the way command line arguments are being provided
+	QWEN_OPT_ERROR          = -2,	// user provided a CLI flag which is not supported.
+	QWEN_STR_BOUND_ERROR    = -3,	// length of the string exceeds its expected bounds
+	QWEN_ALLOC_ERROR        = -4, 	// memory allocation error for the arena
+	QWEN_NULLPTR_ERROR      = -5,    // argument provided to the function is a NULL or a nullptr;
+	QWEN_BOUNDS_ERROR       = -6,    // argument provided overflows / underflows a bound.
+	QWEN_ARENA_FULL         = -7, 	// the request does not fit in the remaining space of the arena 
+	QWEN_ARENA_INVALID_MARK = -8, 	// requested mark is beyond the current offset 
+	QWEN_SIZE_OVERFLOW      = -9,    // element_count x element_size does not fit in size_t 
 } QWEN_STATUS;
 
 static inline void QWEN_ERROR(QWEN_STATUS status){
@@ -68,10 +85,22 @@ static inline void QWEN_ERROR(QWEN_STATUS status){
 		case QWEN_BOUNDS_ERROR: 
 			fprintf(stderr, "QWEN ERROR %d: Argument provided overflows / underflows a bound\n", status);
 			break;
+		case QWEN_ARENA_FULL: 	
+			fprintf(stderr, "QWEN_ERROR %d: Request does not fit in the remaining space of the arena memory pool\n", status);
+			break;
+		case QWEN_ARENA_INVALID_MARK: 	
+			fprintf(stderr, "QWEN_ERROR %d: Requested mark is beyond the current offset\n", status);
+			break;
+		case QWEN_SIZE_OVERFLOW:   
+			fprintf(stderr, "QWEN_ERROR %d: element_size does not fit in size_t\n", status);
+			break;
 		case QWEN_OK: 
 			break;
 	}
 }
+
+
+
 
 
 
@@ -176,18 +205,14 @@ typedef struct {
 [[nodiscard]]
 QWEN_STATUS   qwen_arena_init(QWEN_ARENA* arena, size_t capacity);
 
-//	Retrieving a pointer to a chunk of memory equalling 'size' bytes
-[[nodiscard]]
-void* qwen_arena_alloc(QWEN_ARENA* arena, size_t size);
 
 //	getting the current location of the arena offset
-size_t qwen_arena_mark(QWEN_ARENA* arena);
+size_t qwen_arena_mark(const QWEN_ARENA* arena);
 
 
 /*
-size is the number of bytes by which the offset has to be rewound
-
-Example: reclaiming the memory of an array of N f32s: qwen_arena_reset(&arena, sizeof(f32)*N)
+Reclaiming 'size' bytes from the arena
+Example: reclaiming the memory of an array of N f32s: qwen_arena_reclaim(&arena, sizeof(f32)*N)
 */
 [[nodiscard]]
 QWEN_STATUS qwen_arena_reclaim(QWEN_ARENA* arena, size_t size);
@@ -207,36 +232,13 @@ QWEN_STATUS   qwen_arena_reset_to(QWEN_ARENA* arena, size_t mark);
 QWEN_STATUS   qwen_arena_destroy(QWEN_ARENA* arena);
 
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
+/*
+ * typed wrapper for 32 bit floats over the private _qwen_arena_alloc
+ *
+ * -	QWEN_ARENA* arena: address to the arena being queried
+ * -	f32** out: pointer to the location of the target buffer 
+ * - 	size_t num: number of elements of f32 that the buffer is equalling / size of the f32 array needed.
+*/
+[[nodiscard]] QWEN_STATUS qwen_arena_alloc_f32(QWEN_ARENA* arena, f32** out, size_t num);
 
 #endif

@@ -24,26 +24,16 @@ int main(int argc, char* argv[]){
 	}
 
 	QWEN_ARENA arena; 
-	status = qwen_arena_init(&arena, 1*KiB);
+	status = qwen_arena_init(&arena, 10); //	10 bytes
 	CHECK_STATUS(status);
-	// float* ten_floats = nullptr;
-	// status = qwen_arena_alloc(&arena, (void**)&ten_floats,  10*sizeof(float)); // 40 bytes, or 4 times the alignment tiles, exactly.
-	// CHECK_STATUS(status)
+	f32* ten_floats = nullptr;
+	status = qwen_arena_alloc_f32(&arena, &ten_floats, 10);
+	CHECK_STATUS(status);
+	for(int i = 0; i < 10; i++)
+		ten_floats[i] = i*i;
+	for(int i = 0; i < 10; i++)
+		printf("%f ", ten_floats[i]);
 
-
-	//	the offset is now at 40
-	f32* ten_floats = qwen_arena_alloc(&arena, 10*sizeof(float));
-	if(!ten_floats){
-		perror("Memory allocation failed; mismatch between arena capacity, buffer request size\n");
-		return EXIT_FAILURE;
-	}
-
-
-
-	// the offset gets aligned to 64, and then bumped up to (160+64) = 224
-	f64* twenty_doubles = qwen_arena_alloc(&arena, 20*sizeof(f64));
-	printf("%ld\n", arena.offset);
-	printf("%ld\n", arena.peak);
 
 
 

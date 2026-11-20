@@ -1,4 +1,5 @@
 #include "utils.h"
+#include <assert.h>
 #include <stdlib.h>
 #include <string.h>
 #include <time.h>
@@ -94,33 +95,9 @@ QWEN_STATUS   qwen_arena_init(QWEN_ARENA* arena, size_t capacity){
 }
 
 
-void* qwen_arena_alloc(QWEN_ARENA* arena, size_t size){
-	if(!arena)
-		return nullptr;
 
-	//	aligning the offset to the next compatible address. This op discards at maximum MEMORY_ALIGNMENT - 1 bytes. 
-	size_t aligned_offset = (arena->offset + (MEMORY_ALIGNMENT - 1)) & ~(MEMORY_ALIGNMENT - 1);
-
-	//	checking if the new offset is compatible with the memory in the arena 
-	if((aligned_offset >= arena->capacity) || ((aligned_offset + size) > arena->capacity)){
-		return nullptr;
-	}
-	arena->offset = aligned_offset;
-
-
-	//	extracting the address of the target 
-	void* out = arena->base + arena->offset;
-
-	//	incrementing the offset and setting the peak usage 
-	arena->offset += size; 
-	if(arena->offset > arena->peak)
-		arena->peak = arena->offset;
-
-	return out;
-}
-
-size_t qwen_arena_mark(QWEN_ARENA* arena){
-	CHECK_NULL(arena, QWEN_NULLPTR_ERROR);
+size_t qwen_arena_mark(const QWEN_ARENA* arena){
+	assert(arena);
 	return arena->offset;
 }
 
@@ -151,12 +128,62 @@ QWEN_STATUS   qwen_arena_reset_to(QWEN_ARENA* arena, size_t mark){
 	CHECK_NULL(arena, QWEN_NULLPTR_ERROR);
 	CHECK_NULL(arena->base, QWEN_NULLPTR_ERROR);
 	if(mark > arena->offset){
-		return QWEN_BOUNDS_ERROR;
+		QWEN_FAIL(QWEN_ARENA_INVALID_MARK, "Invalid mark: requested mark (%zu) > current offset (%zu)", mark, arena->offset);
 	}
 	arena->offset  = mark;
 	return QWEN_OK;
 
 }
+
+
+//	Private type generic helper for retrieving the memory chunk 
+//	Not to be used by user-facing code.
+static QWEN_STATUS arena_alloc_bytes(QWEN_ARENA* arena, void** out, size_t size){
+	CHECK_NULL(arena, QWEN_NULLPTR_ERROR);
+
+	//	aligning the offset to the next compatible address.
+	//	This op discards at maximum MEMORY_ALIGNMENT - 1 byte 
+	size_t aligned_offset = (arena->offset + (MEMORY_ALIGNMENT - 1)) & ~(MEMORY_ALIGNMENT - 1);
+
+	//	checking if the new offset is compatible with the memory in the arena 
+	if((aligned_offset >= arena->capacity) || ((aligned_offset + size) > arena->capacity)){
+		*out = nullptr;
+		QWEN_FAIL(QWEN_ARENA_FULL, "Arena Full: %zu bytes requested, %zu bytes available", aligned_offset+size, arena->capacity);
+	}
+
+	//	bumping the offest to the nearest aligned value + extracting the memory address from that loc.
+	arena->offset = aligned_offset;
+	*out = arena->base + arena->offset;
+
+	//	incrementing the offset and setting the peak usage 
+	arena->offset += size; 
+	if(arena->offset > arena->peak)
+		arena->peak = arena->offset;
+	return QWEN_OK;
+}
+
+QWEN_STATUS qwen_arena_alloc_f32(QWEN_ARENA* arena, f32** out, size_t num){
+	if(!arena)
+		return QWEN_NULLPTR_ERROR;
+	if(num > (arena->capacity / sizeof(f32))){
+		*out = nullptr;
+		QWEN_FAIL(QWEN_ARENA_FULL, "Arena Full: %zu bytes requested, %zu bytes available", num*sizeof(f32), arena->capacity);
+	}
+	size_t size = num * sizeof(f32);
+	void* _local_ptr = nullptr;
+	QWEN_STATUS status = arena_alloc_bytes(arena, &_local_ptr, size);
+	if(status != QWEN_OK){
+		*out = nullptr;
+		return status; 
+	}
+	*out = _local_ptr;
+	return status;
+}
+
+
+
+
+
 
 
 
