@@ -30,8 +30,6 @@ int main(int argc, char* argv[]){
 	status = qwen_arena_alloc_f32(&arena, &ten_floats, 10);
 	CHECK_STATUS(status);
 	for(int i = 0; i < 10; i++)
-		ten_floats[i] = i*i;
-	for(int i = 0; i < 10; i++)
 		printf("%f ", ten_floats[i]);
 
 
