@@ -3,7 +3,7 @@
 #include <stdbool.h>
 #include <stdio.h>
 #include <cblas.h>
-#include "utils.h"
+#include "qwen_utils.h"
 
 static constexpr f32 ATTENTION_DROPOUT =  0.0;
 static constexpr i32 BOS_TOKEN_ID =  151643;

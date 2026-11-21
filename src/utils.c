@@ -1,4 +1,4 @@
-#include "utils.h"
+#include "qwen_utils.h"
 #include <assert.h>
 #include <errno.h>
 #include <float.h>
@@ -156,7 +156,7 @@ QWEN_STATUS   qwen_arena_reset_to(QWEN_ARENA* arena, size_t mark){
 	CHECK_NULL(arena, QWEN_NULLPTR_ERROR);
 	CHECK_NULL(arena->base, QWEN_NULLPTR_ERROR);
 	if(mark > arena->offset){
-		QWEN_FAIL(QWEN_ARENA_INVALID_MARK, "Invalid mark: requested mark (%zu) > current offset (%zu)", mark, arena->offset);
+		QWEN_FAIL(QWEN_ARENA_INVALID_MARK_ERROR, "Invalid mark: requested mark (%zu) > current offset (%zu)", mark, arena->offset);
 	}
 	arena->offset  = mark;
 	return QWEN_OK;
@@ -176,7 +176,7 @@ static QWEN_STATUS arena_alloc_bytes(QWEN_ARENA* arena, void** out, size_t size)
 	//	checking if the new offset is compatible with the memory in the arena 
 	if((aligned_offset >= arena->capacity) || ((aligned_offset + size) > arena->capacity)){
 		*out = nullptr;
-		QWEN_FAIL(QWEN_ARENA_FULL, "Arena Full: %zu bytes requested, %zu bytes available", aligned_offset+size, arena->capacity);
+		QWEN_FAIL(QWEN_ARENA_FULL_ERROR, "Arena Full: %zu bytes requested, %zu bytes available", aligned_offset+size, arena->capacity);
 	}
 
 	//	bumping the offest to the nearest aligned value + extracting the memory address from that loc.
@@ -195,7 +195,7 @@ QWEN_STATUS qwen_arena_alloc_f32(QWEN_ARENA* arena, f32** out, size_t num){
 		return QWEN_NULLPTR_ERROR;
 	if(num > (arena->capacity / sizeof(f32))){
 		*out = nullptr;
-		QWEN_FAIL(QWEN_ARENA_FULL, "Arena Full: %zu bytes requested, %zu bytes available", num*sizeof(f32), arena->capacity);
+		QWEN_FAIL(QWEN_ARENA_FULL_ERROR, "Arena Full: %zu bytes requested, %zu bytes available", num*sizeof(f32), arena->capacity);
 	}
 	size_t size = num * sizeof(f32);
 	void* _local_ptr = nullptr;

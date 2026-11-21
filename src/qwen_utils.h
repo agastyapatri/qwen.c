@@ -69,41 +69,42 @@ typedef enum {
 	QWEN_ARENA_FULL_ERROR        = -7, 	// the request does not fit in the remaining space of the arena 
 	QWEN_ARENA_INVALID_MARK_ERROR= -8, 	// requested mark is beyond the current offset 
 	QWEN_SIZE_OVERFLOW_ERROR     = -9,  // element_count x element_size does not fit in size_t 
+	QWEN_FILE_OPEN_ERROR         = -10, // file opening error 
 } QWEN_STATUS;
 
-static inline void QWEN_ERROR(QWEN_STATUS status){
-	switch(status){
-		case QWEN_ARG_FORMAT_ERROR: 
-			fprintf(stderr, "QWEN ERROR %d: qwen CLI arguments are formatted incorrectly\n", status);
-			break;
-		case QWEN_OPT_ERROR:        
-			fprintf(stderr, "QWEN ERROR %d: Invalid / No option provided to the qwen CLI\n", status);
-			break;
-		case QWEN_STR_BOUND_ERROR:        
-			fprintf(stderr, "QWEN ERROR %d: Length of the string exceeds its expected bounds\n", status);
-			break;
-		case QWEN_ALLOC_ERROR: 
-			fprintf(stderr, "QWEN ERROR %d: Memory allocation error\n", status);
-			break;
-		case QWEN_NULLPTR_ERROR: 
-			fprintf(stderr, "QWEN ERROR %d: Argument provided is NULL / nullptr\n", status);
-			break;
-		case QWEN_BOUNDS_ERROR: 
-			fprintf(stderr, "QWEN ERROR %d: Argument provided overflows / underflows a bound\n", status);
-			break;
-		case QWEN_ARENA_FULL_ERROR: 	
-			fprintf(stderr, "QWEN_ERROR %d: Request does not fit in the remaining space of the arena memory pool\n", status);
-			break;
-		case QWEN_ARENA_INVALID_MARK_ERROR: 	
-			fprintf(stderr, "QWEN_ERROR %d: Requested mark is beyond the current offset\n", status);
-			break;
-		case QWEN_SIZE_OVERFLOW_ERROR:   
-			fprintf(stderr, "QWEN_ERROR %d: element_size does not fit in size_t\n", status);
-			break;
-		case QWEN_OK: 
-			break;
-	}
-}
+// static inline void QWEN_ERROR(QWEN_STATUS status){
+// 	switch(status){
+// 		case QWEN_ARG_FORMAT_ERROR: 
+// 			fprintf(stderr, "QWEN ERROR %d: qwen CLI arguments are formatted incorrectly\n", status);
+// 			break;
+// 		case QWEN_OPT_ERROR:        
+// 			fprintf(stderr, "QWEN ERROR %d: Invalid / No option provided to the qwen CLI\n", status);
+// 			break;
+// 		case QWEN_STR_BOUND_ERROR:        
+// 			fprintf(stderr, "QWEN ERROR %d: Length of the string exceeds its expected bounds\n", status);
+// 			break;
+// 		case QWEN_ALLOC_ERROR: 
+// 			fprintf(stderr, "QWEN ERROR %d: Memory allocation error\n", status);
+// 			break;
+// 		case QWEN_NULLPTR_ERROR: 
+// 			fprintf(stderr, "QWEN ERROR %d: Argument provided is NULL / nullptr\n", status);
+// 			break;
+// 		case QWEN_BOUNDS_ERROR: 
+// 			fprintf(stderr, "QWEN ERROR %d: Argument provided overflows / underflows a bound\n", status);
+// 			break;
+// 		case QWEN_ARENA_FULL_ERROR: 	
+// 			fprintf(stderr, "QWEN_ERROR %d: Request does not fit in the remaining space of the arena memory pool\n", status);
+// 			break;
+// 		case QWEN_ARENA_INVALID_MARK_ERROR: 	
+// 			fprintf(stderr, "QWEN_ERROR %d: Requested mark is beyond the current offset\n", status);
+// 			break;
+// 		case QWEN_SIZE_OVERFLOW_ERROR:   
+// 			fprintf(stderr, "QWEN_ERROR %d: element_size does not fit in size_t\n", status);
+// 			break;
+// 		case QWEN_OK: 
+// 			break;
+// 	}
+// }
 
 
 
@@ -261,8 +262,32 @@ QWEN_STATUS qwen_arena_alloc_f32(QWEN_ARENA* arena, f32** out, size_t num);
 QWEN_STATUS qwen_arena_alloc_u8(QWEN_ARENA* arena, u8** out, size_t num);
 
 
+
+
+
+
+
+/*
+ *	memory mapped opening of a safetensor file
+ */
+[[nodiscard]]
+QWEN_STATUS qwen_safetensors_open(const char* path_to_file, u8** file_data, i32* file_size);
+
+
+/*
+ *	closing the safetensor file	
+ */
+[[nodiscard]]
+QWEN_STATUS qwen_safetensors_close(u8* file_data, i32 file_size);
+
+
 [[nodiscard]] 
-QWEN_STATUS qwen_read_safetensor(char* path_to_file);
+QWEN_STATUS qwen_safetensors_read(const char* path_to_file);
+
+
+
+
+
 
 
 #endif
@@ -279,6 +304,9 @@ QWEN_STATUS qwen_read_safetensor(char* path_to_file);
 #include <sys/mman.h> 
 #include <unistd.h> 
 #include <unistd.h> 
+#include <sys/stat.h>
+#include <sys/types.h>
+#include <fcntl.h>
 
 
 QWEN_STATUS QWEN_ARGPARSE(int argc, char* argv[], QWEN_OPTION* options, size_t count){
@@ -495,6 +523,39 @@ QWEN_STATUS qwen_arena_alloc_u8(QWEN_ARENA* arena, u8** out, size_t num){
 	*out = _local_ptr;
 	return status;
 }
+
+
+QWEN_STATUS qwen_safetensors_open(const char* path_to_file, u8** file_data, i32* file_size){
+	i32 fd = open(path_to_file, O_RDONLY);
+	if(fd == -1)
+		QWEN_FAIL(QWEN_FILE_OPEN_ERROR, "File opening failed: %s", path_to_file);
+	struct stat st;
+	i32 fstat_out = fstat(fd, &st);
+	if(fstat_out == -1)
+		QWEN_FAIL(QWEN_FILE_OPEN_ERROR, "File opening failed: %s", path_to_file);
+	if(st.st_size == 0)
+		QWEN_FAIL(QWEN_BOUNDS_ERROR, "File provided is empty: %s", path_to_file);
+	u8* data = mmap(nullptr, st.st_size, PROT_READ, MAP_PRIVATE, fd, 0);
+	if(data == MAP_FAILED){
+		i32 err = errno;
+		QWEN_FAIL(QWEN_ALLOC_ERROR, "mmap() failed on file %s: %s", path_to_file, strerror(err));
+	}
+	*file_data = data;
+	*file_size = st.st_size;
+	close(fd);
+	return QWEN_OK;
+}
+
+QWEN_STATUS qwen_safetensors_close(u8* file_data, i32 file_size){
+	i32 _unmap_code = munmap((void*)file_data, file_size);
+	if(_unmap_code != 0){
+		i32 err = errno;
+		QWEN_FAIL(QWEN_ALLOC_ERROR, "munmap failed: %s", strerror(err));
+	}
+	return QWEN_OK;
+}
+
+
 
 
 

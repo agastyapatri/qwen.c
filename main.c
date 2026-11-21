@@ -1,7 +1,11 @@
 #include "qwen.h"
 #include <stdlib.h>
 #define QWEN_UTIL_IMPLEMENTATION
-#include "utils.h"
+#include "qwen_utils.h"
+#include <sys/mman.h>
+static constexpr char MODEL_SAFETENSOR_PATH[] = "src/assets/model.safetensors";
+
+
 
 
 
@@ -20,36 +24,22 @@ int main(int argc, char* argv[]){
 	constexpr i32 arg_count = (int)sizeof(options)/sizeof(options[0]);
 	QWEN_STATUS status = QWEN_ARGPARSE(argc, argv, options, arg_count);
 	if(status != QWEN_OK){
-		QWEN_ERROR(status);
+		QWEN_FAIL(QWEN_ARG_FORMAT_ERROR, "qwen CLI error");
 		QWEN_USAGE(options, arg_count);
 		return EXIT_FAILURE;
 	}
 
 	QWEN_ARENA arena; 
 	status = qwen_arena_init(&arena, 10); //	10 bytes
-	CHECK_STATUS(status);
-	f32* ten_floats = nullptr;
-	status = qwen_arena_alloc_f32(&arena, &ten_floats, 10);
-	CHECK_STATUS(status);
-	for(int i = 0; i < 10; i++)
-		printf("%f ", ten_floats[i]);
 
-
-
-
-
-
-
-
-
-
-
-
-
+	u8* safetensor_data = nullptr;
+	i32 file_size = 0;
+	status = qwen_safetensors_open(MODEL_SAFETENSOR_PATH, &safetensor_data, &file_size);
+	printf("%zu\n", file_size/MiB);
+	status = qwen_safetensors_close(safetensor_data, file_size);
 
 
 
 	status = qwen_arena_destroy(&arena);
-	CHECK_STATUS(status);
 	return EXIT_SUCCESS;
 }
