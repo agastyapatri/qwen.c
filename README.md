@@ -15,8 +15,8 @@ This is a from-scratch implementation of `alibaba/qwen2.5-0.5B` inference in C23
 
 #   Order of operations 
 1.  Build the supporting infra: 
-    -   CLI utility for inference parameters 
-    -   Custom arena allocator 
+    -   DONE: ~CLI utility for inference parameters~
+    -   DONE: ~Custom arena allocator~ 
     -   `model.safetensors` reader 
     -   Testing harness against the data collected from pytorch 
 

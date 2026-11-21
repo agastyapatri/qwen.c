@@ -54,7 +54,6 @@ typedef struct tensor {
 
 
 
-void read_safetensor(char* path_to_file);
 
 
 

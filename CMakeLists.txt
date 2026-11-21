@@ -14,7 +14,7 @@ option(QWEN25		  "Building Qwen2.5-0.5B" ON)
 
 set(QWEN_SOURCES 
 	src/qwen.c 
-	src/utils.c
+	# src/utils.c
 )
 
 add_library(qwen STATIC ${QWEN_SOURCES})

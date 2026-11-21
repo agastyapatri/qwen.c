@@ -1,7 +1,7 @@
 #include "qwen.h"
 #include <stdlib.h>
+#define QWEN_UTIL_IMPLEMENTATION
 #include "utils.h"
-
 
 
 
@@ -15,6 +15,8 @@ int main(int argc, char* argv[]){
 		{.short_name = 'i', .long_name = "input",       .dtype = ARG_STR,  .help = "Input prompt, default = nullptr", .target = &(config.input)},
 		{.short_name = 's', .long_name = "seed",        .dtype = ARG_INT,  .help = "Random seed, default = 0", .target = &(config.seed)},
 	};
+
+
 	constexpr i32 arg_count = (int)sizeof(options)/sizeof(options[0]);
 	QWEN_STATUS status = QWEN_ARGPARSE(argc, argv, options, arg_count);
 	if(status != QWEN_OK){
