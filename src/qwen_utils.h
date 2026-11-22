@@ -1,8 +1,9 @@
 /*
- *	utils.h is a stb-style header only library for: 
+ *	qwen_utils.h is a stb-style header only library for: 
  *		-	CLI 
  *		-	arena allocation 
  *		-	file I/O
+ *		- 	other misc operations
  */ 
 #ifndef QWEN_UTILS_H
 #define QWEN_UTILS_H
@@ -48,8 +49,9 @@ static constexpr size_t GiB = 1024*MiB;
 
 
 //	convenience macros
-#define CHECK_STATUS(expr) do { QWEN_STATUS s_ = (expr); if (s_ != QWEN_OK) { QWEN_ERROR(s_); return EXIT_FAILURE; } } while (0)
-#define CHECK_NULL(ptr, error_code)	if(!ptr) return error_code;
+
+#define CHECK_NULL(ptr, error_code) do { \
+    if (!(ptr)) QWEN_FAIL((error_code), "%s is NULL", #ptr); } while (0)
 
 // better error messages
 #define QWEN_FAIL(code, ...) do { \
@@ -70,45 +72,9 @@ typedef enum {
 	QWEN_ARENA_INVALID_MARK_ERROR= -8, 	// requested mark is beyond the current offset 
 	QWEN_SIZE_OVERFLOW_ERROR     = -9,  // element_count x element_size does not fit in size_t 
 	QWEN_FILE_OPEN_ERROR         = -10, // file opening error 
+	QWEN_MMAP_ERROR              = -11,
+	QWEN_NAN_ERROR               = -12
 } QWEN_STATUS;
-
-// static inline void QWEN_ERROR(QWEN_STATUS status){
-// 	switch(status){
-// 		case QWEN_ARG_FORMAT_ERROR: 
-// 			fprintf(stderr, "QWEN ERROR %d: qwen CLI arguments are formatted incorrectly\n", status);
-// 			break;
-// 		case QWEN_OPT_ERROR:        
-// 			fprintf(stderr, "QWEN ERROR %d: Invalid / No option provided to the qwen CLI\n", status);
-// 			break;
-// 		case QWEN_STR_BOUND_ERROR:        
-// 			fprintf(stderr, "QWEN ERROR %d: Length of the string exceeds its expected bounds\n", status);
-// 			break;
-// 		case QWEN_ALLOC_ERROR: 
-// 			fprintf(stderr, "QWEN ERROR %d: Memory allocation error\n", status);
-// 			break;
-// 		case QWEN_NULLPTR_ERROR: 
-// 			fprintf(stderr, "QWEN ERROR %d: Argument provided is NULL / nullptr\n", status);
-// 			break;
-// 		case QWEN_BOUNDS_ERROR: 
-// 			fprintf(stderr, "QWEN ERROR %d: Argument provided overflows / underflows a bound\n", status);
-// 			break;
-// 		case QWEN_ARENA_FULL_ERROR: 	
-// 			fprintf(stderr, "QWEN_ERROR %d: Request does not fit in the remaining space of the arena memory pool\n", status);
-// 			break;
-// 		case QWEN_ARENA_INVALID_MARK_ERROR: 	
-// 			fprintf(stderr, "QWEN_ERROR %d: Requested mark is beyond the current offset\n", status);
-// 			break;
-// 		case QWEN_SIZE_OVERFLOW_ERROR:   
-// 			fprintf(stderr, "QWEN_ERROR %d: element_size does not fit in size_t\n", status);
-// 			break;
-// 		case QWEN_OK: 
-// 			break;
-// 	}
-// }
-
-
-
-
 
 
 //	possible datatypes for qwen CLI options
@@ -117,12 +83,12 @@ typedef enum {ARG_BOOL, ARG_INT, ARG_FLOAT, ARG_STR} QWEN_ARG_TYPE;
 
 //	qwen inference parameters
 typedef struct {
-	f32 temperature;
-	f32 top_p;
-	f32 top_k;
-	char* input;
-	i32 steps;
-	i32 seed;
+	f32          temperature;
+	f32          top_p;
+	i32          top_k;
+	const char*  input;
+	i32          steps;
+	i32          seed;
 } QWEN_CONFIG;
 
 
@@ -141,9 +107,13 @@ static inline void QWEN_USAGE(QWEN_OPTION* options, size_t count){
 	fprintf(stdout, "\t-h, --help: Show qwen usage and exit\n");
 	for(size_t i = 0; i < count; i++){
 		fprintf(stdout, "\t");
-		fprintf(stdout, "-%c", options[i].short_name);
-		fprintf(stdout, ", ");
-		fprintf(stdout, "--%s:", options[i].long_name);
+		if(options[i].short_name)
+			fprintf(stdout, "-%c", options[i].short_name);
+		if(options[i].short_name && options[i].long_name)
+			fprintf(stdout, ", ");
+		if(options[i].long_name)
+			fprintf(stdout, "--%s", options[i].long_name);
+		fprintf(stdout, ":");
 		switch(options[i].dtype){
 			case ARG_BOOL:
 				fprintf(stdout, " <bool>");
@@ -159,8 +129,7 @@ static inline void QWEN_USAGE(QWEN_OPTION* options, size_t count){
 				break;
 		}
 		if(options[i].help){
-			fprintf(stdout, " ");
-			fprintf(stdout, "%s", options[i].help);
+			fprintf(stdout, " %s", options[i].help);
 		}else{
 			fprintf(stdout, "");
 		}
@@ -169,21 +138,20 @@ static inline void QWEN_USAGE(QWEN_OPTION* options, size_t count){
 }
 
 
-/*	qwen CLI option parsing utility. 
- *	Available options: 
- *		- f32 temperature 
- *		- f32 top_p 
- *		- f32 top_k 
- *		- i32 num_steps 
- *		- char* input
+/*	qwen CLI option parsing utility.
  *
- *   Allowed CLI option formats: -short_name <value>, --long_name <value>| 
- *   Incorrect format: -long_name, --short_name
+ *	Formats:  -x <value>   --name <value>   (value-taking options)
+ *	          -x           --name           (ARG_BOOL options: sets target to true)
+ *	Rejected: -name, --x, positional arguments, -xVALUE, --name=value
  *
+ *	Each QWEN_OPTION needs a short_name, a long_name, or both, and a non-NULL
+ *	target. The table is validated before any argument is read.
  *
- *   If the CLI option is boolean, then the correct format is --long_name | -short_name
+ *	ARG_FLOAT values must be finite and >= 0. ARG_INT values must fit in i32.
+ *	Options not given on the command line keep whatever value their target
+ *	already holds, so set your defaults before calling.
  *
- *   If no option is provided, the CLI will continue with the defaults. Viewing the defaults is as simple as ./build/main --help
+ *	-h / --help prints usage and exits the process.
  */
 [[nodiscard("qwen status code is being discarded")]]
 QWEN_STATUS QWEN_ARGPARSE(int argc, char* argv[], QWEN_OPTION* options, size_t count);
@@ -271,14 +239,14 @@ QWEN_STATUS qwen_arena_alloc_u8(QWEN_ARENA* arena, u8** out, size_t num);
  *	memory mapped opening of a safetensor file
  */
 [[nodiscard]]
-QWEN_STATUS qwen_safetensors_open(const char* path_to_file, u8** file_data, i32* file_size);
+QWEN_STATUS qwen_safetensors_open(const char* path_to_file, const u8** file_data, size_t* file_size);
 
 
 /*
  *	closing the safetensor file	
  */
 [[nodiscard]]
-QWEN_STATUS qwen_safetensors_close(u8* file_data, i32 file_size);
+QWEN_STATUS qwen_safetensors_close(const u8* file_data, size_t file_size);
 
 
 [[nodiscard]] 
@@ -290,19 +258,20 @@ QWEN_STATUS qwen_safetensors_read(const char* path_to_file);
 
 
 
-#endif
+#endif		// QWEN_UTILS_H
 
-#ifdef QWEN_UTIL_IMPLEMENTATION
+#ifdef QWEN_UTILS_IMPLEMENTATION
+#ifndef QWEN_UTILS_IMPLEMENTATION_GUARD
+#define QWEN_UTILS_IMPLEMENTATION_GUARD
 
 #include <assert.h>
 #include <errno.h>
 #include <float.h>
-#include <stdint.h>
+#include <math.h>
 #include <stdlib.h>
 #include <string.h>
 #include <time.h>
 #include <sys/mman.h> 
-#include <unistd.h> 
 #include <unistd.h> 
 #include <sys/stat.h>
 #include <sys/types.h>
@@ -310,13 +279,35 @@ QWEN_STATUS qwen_safetensors_read(const char* path_to_file);
 
 
 QWEN_STATUS QWEN_ARGPARSE(int argc, char* argv[], QWEN_OPTION* options, size_t count){
-	//	no CLI arguments are passed, the only entry to argv is the program name;
+	// validating argc and argv
+	if(!argv || (count > 0 && !options))
+		QWEN_FAIL(QWEN_NULLPTR_ERROR, "argv or options is NULL");
+
+
+	// validating the options table before reading argv
+	for(size_t j = 0; j < count; j++){
+		if(!options[j].short_name && !options[j].long_name)
+			QWEN_FAIL(QWEN_NULLPTR_ERROR, "option %zu has neither a long name or a short name", j);
+		if(!options[j].target)
+			QWEN_FAIL(QWEN_NULLPTR_ERROR, "option %zu has a NULL target", j);
+	}
+
+	//	no CLI arguments are passed, the only entry to argv is the program name and there is nothing to read
 	if(argc == 1){
 		return QWEN_OK;
 	}
+
+	//	stepping through the user provided arguments / values
 	for(int i = 1; i < argc; i++){
 		char* arg = argv[i];
-		if(strlen(arg) > QWEN_ARG_MAX_LENGTH)
+
+		//	each CLI argument must begin with eitehr '-' or '--'
+		if(arg[0] != '-')
+			QWEN_FAIL(QWEN_ARG_FORMAT_ERROR, "Argument '%s' must begin with -", arg);
+
+		//	validating the length of the argument provided
+		size_t arg_len = strlen(arg);
+		if(arg_len > QWEN_ARG_MAX_LENGTH)
 			QWEN_FAIL(QWEN_STR_BOUND_ERROR, "argument '%s' is %zu chars, max is %d", arg, strlen(arg), QWEN_ARG_MAX_LENGTH);
 		bool is_long = (arg[1] == '-');
 		bool is_short = !is_long;
@@ -338,51 +329,72 @@ QWEN_STATUS QWEN_ARGPARSE(int argc, char* argv[], QWEN_OPTION* options, size_t c
 		//	checking the option the current argument matches with
 		bool matched = false; 
 		for(size_t j = 0; j < count; j++){
-			if(options[j].short_name == 'h' || !(strcmp(options[j].long_name, "help")))
+			
+			//	if one of the arguments is '-h' or '--help', ignore 
+			if(options[j].short_name == 'h' || (options[j].long_name && !(strcmp(options[j].long_name, "help"))))
 				continue;
+
+			//	checking if the name of the argument provided matches with the current option name. If not, continue 
 			bool name_match = is_long 
 				? (options[j].long_name && strcmp(arg + 2, options[j].long_name) == 0)
 				: (options[j].short_name && arg[1] == options[j].short_name && arg[2] == '\0');
+			if(!name_match)	
+				continue;
 
-			//	if the option has been found, extract the value of the option and store in the target config variable. 
-			if(name_match){
-				if(options[j].dtype == ARG_BOOL){
-					*((bool*)options[j].target) = true;
-				}
-				else{
-					if(i + 1 >= argc)
-						QWEN_FAIL(QWEN_ARG_FORMAT_ERROR, "option '%s' expects a value", arg);
-					char* option_value = argv[++i];
-					char* endptr;
-					if(options[j].dtype == ARG_FLOAT){
-						f64 _option_value =  strtof(option_value, &endptr); 
-						if(_option_value >= FLT_MAX)
-							QWEN_FAIL(QWEN_BOUNDS_ERROR, "Option '%s' receieved an argument that was too large; %s > FLT_MAX", arg, option_value);
-						*((f32*)options[j].target) = (f32)_option_value;
-						if((endptr == option_value) || (*endptr != '\0')){
-							QWEN_FAIL(QWEN_ARG_FORMAT_ERROR, "option '%s' expects a float, got '%s'", arg, option_value);
-						}
-					} 
-					else if(options[j].dtype == ARG_INT){
-						i64 _option_value =strtol(option_value, &endptr, 10); 
-						if(_option_value >= INT32_MAX)
-							QWEN_FAIL(QWEN_BOUNDS_ERROR, "Option '%s' receieved an argument that was too large; %s > INT32_MAX", arg, option_value);
-						*((i32*)options[j].target) = (i32)_option_value;
-						if((endptr == option_value) || (*endptr != '\0')){
-							QWEN_FAIL(QWEN_ARG_FORMAT_ERROR, "option '%s' expects an integer, got '%s'", arg, option_value);
-						}
-					}
-					else if(options[j].dtype == ARG_STR){
-						if(strlen(option_value) > QWEN_INPUT_LENGTH)
-							QWEN_FAIL(QWEN_STR_BOUND_ERROR, "value for '%s' is %zu chars, max is %d", arg, strlen(option_value), QWEN_INPUT_LENGTH);
-						*((const char**)options[j].target) = option_value;
 
-					}
-				}
 
-				matched = true; 
-				break; 
+			//	IF THE OPTION HAS BEEN FOUND, EXTRACT THE VALUE OF THE OPTION AND STORE IN THE TARGET CONFIG VARIABLE. 
+			if(options[j].dtype == ARG_BOOL){
+				*((bool*)options[j].target) = true;
 			}
+			else{
+				if(i + 1 >= argc)
+					QWEN_FAIL(QWEN_ARG_FORMAT_ERROR, "option '%s' expects a value", arg);
+				char* option_value = argv[++i];
+				char* endptr = nullptr;
+
+				if(options[j].dtype == ARG_FLOAT){
+					f64 value =  strtof(option_value, &endptr); 
+					
+					//	checking the formatting of the argument. Must be --<flag> <value>
+					if((endptr == option_value) || (*endptr != '\0')){
+						QWEN_FAIL(QWEN_ARG_FORMAT_ERROR, "option '%s' expects a float, got '%s'", arg, option_value);
+					}
+					
+					//	checking for NaN's and inf's 
+					if(isnan(value))
+						QWEN_FAIL(QWEN_NAN_ERROR, "option '%s' got a NaN", arg);
+					if(isinf(value))
+						QWEN_FAIL(QWEN_BOUNDS_ERROR, "option '%s': %s is outside the f32 range", arg, option_value);
+					if(value < 0.0f)
+						QWEN_FAIL(QWEN_BOUNDS_ERROR, "option '%s' must be >=0, got '%s'", arg, option_value);
+
+
+					//	extracting the value
+					*((f32*)options[j].target) = (f32)_option_value;
+				} 
+
+				else if(options[j].dtype == ARG_INT){
+					errno = 0;
+					i64 _option_value = strtol(option_value, &endptr, 10); 
+					if((endptr == option_value) || (*endptr != '\0')){
+						QWEN_FAIL(QWEN_ARG_FORMAT_ERROR, "option '%s' expects an integer, got '%s'", arg, option_value);
+					}
+					if((_option_value < INT32_MIN) || (_option_value > INT32_MAX))
+						QWEN_FAIL(QWEN_BOUNDS_ERROR, "Option '%s' receieved an argument that was out of bounds; %s < INT32_MIN || %s > INT32_MAX", arg, option_value, option_value);
+					*((i32*)options[j].target) = (i32)_option_value;
+				}
+
+				else if(options[j].dtype == ARG_STR){
+					if(strlen(option_value) > QWEN_INPUT_LENGTH)
+						QWEN_FAIL(QWEN_STR_BOUND_ERROR, "value for '%s' is %zu chars, max is %d", arg, strlen(option_value), QWEN_INPUT_LENGTH);
+					*((const char**)options[j].target) = option_value;
+
+				}
+			}
+
+			matched = true; 
+			break; 
 		}
 		
 		// if there is no option that matches with what the user provides, then return error.
@@ -399,10 +411,15 @@ QWEN_STATUS QWEN_ARGPARSE(int argc, char* argv[], QWEN_OPTION* options, size_t c
 QWEN_STATUS   qwen_arena_init(QWEN_ARENA* arena, size_t capacity){
 	if(!arena) QWEN_FAIL(QWEN_NULLPTR_ERROR, "arena is NULL");
 	if(capacity == 0) QWEN_FAIL(QWEN_BOUNDS_ERROR, "arena capacity cannot be 0");
-	if(capacity >= SIZE_MAX)
-		QWEN_FAIL(QWEN_SIZE_OVERFLOW_ERROR, "arena init failed: %zu >= SIZE_MAX", capacity);
 	size_t page = (size_t)sysconf(_SC_PAGESIZE);
+	if(page == -1){
+		i32 err = errno;
+		QWEN_FAIL(QWEN_MMAP_ERROR, "sysconf(_SC_PAGESIZE) failed: %s", strerror(err));
+
+	}
 	size_t size = (capacity + page - 1) & ~(page - 1); // rounding capacity up to a multiple of the page size (4KB)
+	if(capacity > SIZE_MAX - (page - 1))
+		QWEN_FAIL(QWEN_SIZE_OVERFLOW_ERROR, "arena init failed: %zu >= SIZE_MAX", capacity);
 	void* p = mmap(nullptr, size, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
 	if(p == MAP_FAILED){
 		i32 err = errno;
@@ -465,7 +482,12 @@ QWEN_STATUS   qwen_arena_reset_to(QWEN_ARENA* arena, size_t mark){
 //	Private type generic helper for retrieving the memory chunk 
 //	Not to be used by user-facing code.
 static QWEN_STATUS arena_alloc_bytes(QWEN_ARENA* arena, void** out, size_t size){
-	CHECK_NULL(arena, QWEN_NULLPTR_ERROR);
+	if(!(arena && arena->base))
+		QWEN_FAIL(QWEN_NULLPTR_ERROR, "Argument(s) are NULL");
+	if(size > arena->capacity){
+		*out = nullptr;
+		QWEN_FAIL(QWEN_BOUNDS_ERROR, "Size (%zu) > Capacity (%zu)", size, arena->capacity);
+	}
 
 	//	aligning the offset to the next compatible address.
 	//	This op discards at maximum MEMORY_ALIGNMENT - 1 byte 
@@ -474,7 +496,7 @@ static QWEN_STATUS arena_alloc_bytes(QWEN_ARENA* arena, void** out, size_t size)
 	//	checking if the new offset is compatible with the memory in the arena 
 	if((aligned_offset >= arena->capacity) || ((aligned_offset + size) > arena->capacity)){
 		*out = nullptr;
-		QWEN_FAIL(QWEN_ARENA_FULL_ERROR, "Arena Full: %zu bytes requested, %zu bytes available", aligned_offset+size, arena->capacity);
+		QWEN_FAIL(QWEN_ARENA_FULL_ERROR, "Arena Full: %zu bytes requested, %zu bytes available", size, arena->capacity - aligned_offset);
 	}
 
 	//	bumping the offest to the nearest aligned value + extracting the memory address from that loc.
@@ -489,11 +511,11 @@ static QWEN_STATUS arena_alloc_bytes(QWEN_ARENA* arena, void** out, size_t size)
 }
 
 QWEN_STATUS qwen_arena_alloc_f32(QWEN_ARENA* arena, f32** out, size_t num){
-	if(!arena)
+	if(!(arena && arena->base))
 		return QWEN_NULLPTR_ERROR;
 	if(num > (arena->capacity / sizeof(f32))){
 		*out = nullptr;
-		QWEN_FAIL(QWEN_ARENA_FULL_ERROR, "Arena Full: %zu bytes requested, %zu bytes available", num*sizeof(f32), arena->capacity);
+		QWEN_FAIL(QWEN_ARENA_FULL_ERROR, "Arena Full: %zu bytes requested, %zu bytes available", num*sizeof(f32), arena->capacity - arena->offset);
 	}
 	size_t size = num * sizeof(f32);
 	void* _local_ptr = nullptr;
@@ -507,7 +529,7 @@ QWEN_STATUS qwen_arena_alloc_f32(QWEN_ARENA* arena, f32** out, size_t num){
 }
 
 QWEN_STATUS qwen_arena_alloc_u8(QWEN_ARENA* arena, u8** out, size_t num){
-	if(!arena)
+	if(!(arena && arena->base))
 		return QWEN_NULLPTR_ERROR;
 	if(num > (arena->capacity / sizeof(u8))){
 		*out = nullptr;
@@ -525,32 +547,74 @@ QWEN_STATUS qwen_arena_alloc_u8(QWEN_ARENA* arena, u8** out, size_t num){
 }
 
 
-QWEN_STATUS qwen_safetensors_open(const char* path_to_file, u8** file_data, i32* file_size){
+QWEN_STATUS qwen_safetensors_open(const char* path_to_file, const u8** file_data, size_t* file_size){
+	//	invalid  / NULL arguments 
+	if(!(path_to_file && file_data && file_size)){
+		QWEN_FAIL(QWEN_NULLPTR_ERROR, "Arguments provided are nullptr");
+	}
+
+	//	checking that the file path provided has a .safetensors extension
+	const char* target_extension = ".safetensors";
+	size_t len = strlen(path_to_file);
+	size_t ext_len = strlen(target_extension);
+	if((len < ext_len) || (strcmp(path_to_file + len - ext_len, target_extension) != 0))
+		QWEN_FAIL(QWEN_FILE_OPEN_ERROR, "Invalid file provided; <filename>.safetensors expected");
+
+	//	opening the file 
 	i32 fd = open(path_to_file, O_RDONLY);
-	if(fd == -1)
-		QWEN_FAIL(QWEN_FILE_OPEN_ERROR, "File opening failed: %s", path_to_file);
+	if(fd == -1){
+		i32 err = errno;
+		QWEN_FAIL(QWEN_FILE_OPEN_ERROR, "File open failed on %s: ERROR %s", path_to_file, strerror(err));
+	}
+
+	//	getting the size of the opened file in bytes
 	struct stat st;
 	i32 fstat_out = fstat(fd, &st);
-	if(fstat_out == -1)
-		QWEN_FAIL(QWEN_FILE_OPEN_ERROR, "File opening failed: %s", path_to_file);
-	if(st.st_size == 0)
-		QWEN_FAIL(QWEN_BOUNDS_ERROR, "File provided is empty: %s", path_to_file);
-	u8* data = mmap(nullptr, st.st_size, PROT_READ, MAP_PRIVATE, fd, 0);
+	if(fstat_out == -1){
+		i32 err = errno;
+		close(fd);
+		QWEN_FAIL(QWEN_FILE_OPEN_ERROR, "fstat failed on %s: ERROR %s", path_to_file, strerror(err));
+	}
+
+	//	if the file is empty, close the file and return error 
+	if(st.st_size == 0){
+		close(fd);
+		QWEN_FAIL(QWEN_BOUNDS_ERROR, "Empty file %s", path_to_file);
+	}
+
+
+	//	mmap-ing the file 
+	const u8* data = mmap(nullptr, st.st_size, PROT_READ, MAP_PRIVATE, fd, 0);
 	if(data == MAP_FAILED){
 		i32 err = errno;
-		QWEN_FAIL(QWEN_ALLOC_ERROR, "mmap() failed on file %s: %s", path_to_file, strerror(err));
+		close(fd);
+		QWEN_FAIL(QWEN_MMAP_ERROR, "mmap() failed on file %s: ERROR %s", path_to_file, strerror(err));
 	}
+
+	//	saving the pointer to the file + it's size after mmap-ing the file 
 	*file_data = data;
-	*file_size = st.st_size;
+	*file_size = (size_t)st.st_size;
+
+	// closing the file 
 	close(fd);
 	return QWEN_OK;
 }
 
-QWEN_STATUS qwen_safetensors_close(u8* file_data, i32 file_size){
+QWEN_STATUS qwen_safetensors_close(const u8* file_data, size_t file_size){
+
+	//	invalid / NULL argumetns 
+	if(!file_data)
+		QWEN_FAIL(QWEN_NULLPTR_ERROR, "Arguments provided are nullptr");
+	if(file_size == 0){
+		i32 err = errno;
+		QWEN_FAIL(QWEN_BOUNDS_ERROR, "File size cannot be 0: %s", strerror(err));
+	}
+
+	//	unmapping the file 
 	i32 _unmap_code = munmap((void*)file_data, file_size);
 	if(_unmap_code != 0){
 		i32 err = errno;
-		QWEN_FAIL(QWEN_ALLOC_ERROR, "munmap failed: %s", strerror(err));
+		QWEN_FAIL(QWEN_MMAP_ERROR, "munmap failed: %s", strerror(err));
 	}
 	return QWEN_OK;
 }
@@ -558,5 +622,6 @@ QWEN_STATUS qwen_safetensors_close(u8* file_data, i32 file_size){
 
 
 
-
-#endif
+ 
+#endif // QWEN_UTILS_IMPLEMENTATION_GUARD
+#endif // QWEN_UTILS_IMPLEMENTATION
