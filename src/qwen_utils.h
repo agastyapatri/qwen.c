@@ -185,14 +185,6 @@ QWEN_STATUS   qwen_arena_init(QWEN_ARENA* arena, size_t capacity);
 size_t qwen_arena_mark(const QWEN_ARENA* arena);
 
 
-/*
-Reclaiming 'size' bytes from the arena
-Example: reclaiming the memory of an array of N f32s: qwen_arena_reclaim(&arena, sizeof(f32)*N)
-*/
-[[nodiscard]]
-QWEN_STATUS qwen_arena_reclaim(QWEN_ARENA* arena, size_t size);
-
-
 
 /*
 resetting the offset to a location; all memory after mark will be overwritten.
@@ -371,18 +363,19 @@ QWEN_STATUS QWEN_ARGPARSE(int argc, char* argv[], QWEN_OPTION* options, size_t c
 
 
 					//	extracting the value
-					*((f32*)options[j].target) = (f32)_option_value;
+					*((f32*)options[j].target) = (f32)value;
 				} 
 
 				else if(options[j].dtype == ARG_INT){
 					errno = 0;
-					i64 _option_value = strtol(option_value, &endptr, 10); 
+					i64 value = strtol(option_value, &endptr, 10); 
 					if((endptr == option_value) || (*endptr != '\0')){
 						QWEN_FAIL(QWEN_ARG_FORMAT_ERROR, "option '%s' expects an integer, got '%s'", arg, option_value);
 					}
-					if((_option_value < INT32_MIN) || (_option_value > INT32_MAX))
-						QWEN_FAIL(QWEN_BOUNDS_ERROR, "Option '%s' receieved an argument that was out of bounds; %s < INT32_MIN || %s > INT32_MAX", arg, option_value, option_value);
-					*((i32*)options[j].target) = (i32)_option_value;
+					if(errno == ERANGE || value < INT32_MIN || value > INT32_MAX)
+						QWEN_FAIL(QWEN_BOUNDS_ERROR, "option '%s': '%s' is outside the i32 range [%d, %d]", option_value, INT32_MIN, INT32_MAX);
+
+					*((i32*)options[j].target) = (i32)value;
 				}
 
 				else if(options[j].dtype == ARG_STR){
@@ -409,22 +402,24 @@ QWEN_STATUS QWEN_ARGPARSE(int argc, char* argv[], QWEN_OPTION* options, size_t c
 
 
 QWEN_STATUS   qwen_arena_init(QWEN_ARENA* arena, size_t capacity){
-	if(!arena) QWEN_FAIL(QWEN_NULLPTR_ERROR, "arena is NULL");
+	if(!arena)        QWEN_FAIL(QWEN_NULLPTR_ERROR, "arena is NULL");
 	if(capacity == 0) QWEN_FAIL(QWEN_BOUNDS_ERROR, "arena capacity cannot be 0");
-	size_t page = (size_t)sysconf(_SC_PAGESIZE);
-	if(page == -1){
+	long page_l = sysconf(_SC_PAGESIZE);
+	errno = 0;
+	if(page_l < 0){
 		i32 err = errno;
-		QWEN_FAIL(QWEN_MMAP_ERROR, "sysconf(_SC_PAGESIZE) failed: %s", strerror(err));
-
+		QWEN_FAIL(QWEN_ALLOC_ERROR, "sysconf(_SC_PAGESIZE) failed: %s", err ? strerror(err) : "no page size reported");
 	}
-	size_t size = (capacity + page - 1) & ~(page - 1); // rounding capacity up to a multiple of the page size (4KB)
+	size_t page = page_l;
 	if(capacity > SIZE_MAX - (page - 1))
-		QWEN_FAIL(QWEN_SIZE_OVERFLOW_ERROR, "arena init failed: %zu >= SIZE_MAX", capacity);
+		QWEN_FAIL(QWEN_SIZE_OVERFLOW_ERROR, "arena capacity %zu overflows when roundign up the page size", capacity);
+	size_t size = (capacity + page - 1) & ~(page - 1); // rounding capacity up to a multiple of the page size (4KB)
 	void* p = mmap(nullptr, size, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
 	if(p == MAP_FAILED){
 		i32 err = errno;
 		QWEN_FAIL(QWEN_ALLOC_ERROR, "mmap(%zu) failed: %s", size, strerror(err));
 	} 
+	assert(((uintptr_t)p % MEMOMEMORY_ALIGNMENT) == 0);
 	arena->base = (u8*)p;
 	arena->capacity = size;
 	arena->offset = 0;
@@ -455,21 +450,11 @@ QWEN_STATUS   qwen_arena_destroy(QWEN_ARENA* arena){
 }
  
  
-QWEN_STATUS qwen_arena_reclaim(QWEN_ARENA* arena, size_t size){
-	if(!arena) QWEN_FAIL(QWEN_NULLPTR_ERROR, "arena is NULL");
-	if(!arena->base) QWEN_FAIL(QWEN_NULLPTR_ERROR, "arena->base is NULL (not initialized or already destroyed)");
-	if(size > arena->offset)
-		QWEN_FAIL(QWEN_BOUNDS_ERROR, "cannot reclaim %zu bytes: only %zu bytes in use", size, arena->offset);
-	arena->offset -= size;
-	return QWEN_OK;
-}
- 
-
 
 
 QWEN_STATUS   qwen_arena_reset_to(QWEN_ARENA* arena, size_t mark){
-	CHECK_NULL(arena, QWEN_NULLPTR_ERROR);
-	CHECK_NULL(arena->base, QWEN_NULLPTR_ERROR);
+	if(!arena)	        QWEN_FAIL(QWEN_NULLPTR_ERROR, "arena is NULL");
+	if(!arena->base)	QWEN_FAIL(QWEN_NULLPTR_ERROR, "arena->base is NULL");
 	if(mark > arena->offset){
 		QWEN_FAIL(QWEN_ARENA_INVALID_MARK_ERROR, "Invalid mark: requested mark (%zu) > current offset (%zu)", mark, arena->offset);
 	}
@@ -482,20 +467,20 @@ QWEN_STATUS   qwen_arena_reset_to(QWEN_ARENA* arena, size_t mark){
 //	Private type generic helper for retrieving the memory chunk 
 //	Not to be used by user-facing code.
 static QWEN_STATUS arena_alloc_bytes(QWEN_ARENA* arena, void** out, size_t size){
-	if(!(arena && arena->base))
+	if(!(arena && arena->base) || !out)
 		QWEN_FAIL(QWEN_NULLPTR_ERROR, "Argument(s) are NULL");
+	*out = nullptr;
 	if(size > arena->capacity){
-		*out = nullptr;
 		QWEN_FAIL(QWEN_BOUNDS_ERROR, "Size (%zu) > Capacity (%zu)", size, arena->capacity);
 	}
 
 	//	aligning the offset to the next compatible address.
 	//	This op discards at maximum MEMORY_ALIGNMENT - 1 byte 
 	size_t aligned_offset = (arena->offset + (MEMORY_ALIGNMENT - 1)) & ~(MEMORY_ALIGNMENT - 1);
+	size_t available = (aligned_offset < arena->capacity) ? arena->capacity - aligned_offset : 0;
 
-	//	checking if the new offset is compatible with the memory in the arena 
-	if((aligned_offset >= arena->capacity) || ((aligned_offset + size) > arena->capacity)){
-		*out = nullptr;
+	//	checking if the new offset + size requested is compatible with the memory in the arena 
+	if(size > available){
 		QWEN_FAIL(QWEN_ARENA_FULL_ERROR, "Arena Full: %zu bytes requested, %zu bytes available", size, arena->capacity - aligned_offset);
 	}
 
@@ -511,11 +496,12 @@ static QWEN_STATUS arena_alloc_bytes(QWEN_ARENA* arena, void** out, size_t size)
 }
 
 QWEN_STATUS qwen_arena_alloc_f32(QWEN_ARENA* arena, f32** out, size_t num){
-	if(!(arena && arena->base))
-		return QWEN_NULLPTR_ERROR;
-	if(num > (arena->capacity / sizeof(f32))){
-		*out = nullptr;
-		QWEN_FAIL(QWEN_ARENA_FULL_ERROR, "Arena Full: %zu bytes requested, %zu bytes available", num*sizeof(f32), arena->capacity - arena->offset);
+	if(!(arena && arena->base) || !out){
+		QWEN_FAIL(QWEN_NULLPTR_ERROR, "Argument(s) are NULL");
+	}
+	if(num > (SIZE_MAX / sizeof(f32))){
+		if(out)	*out = nullptr;
+		QWEN_FAIL(QWEN_SIZE_OVERFLOW_ERROR, "%zu elements x %zu element_size, overflows size_t", num, sizeof(f32));
 	}
 	size_t size = num * sizeof(f32);
 	void* _local_ptr = nullptr;
@@ -524,16 +510,17 @@ QWEN_STATUS qwen_arena_alloc_f32(QWEN_ARENA* arena, f32** out, size_t num){
 		*out = nullptr;
 		return status; 
 	}
-	*out = _local_ptr;
+	*out = (f32*)_local_ptr;
 	return status;
 }
 
 QWEN_STATUS qwen_arena_alloc_u8(QWEN_ARENA* arena, u8** out, size_t num){
-	if(!(arena && arena->base))
-		return QWEN_NULLPTR_ERROR;
-	if(num > (arena->capacity / sizeof(u8))){
-		*out = nullptr;
-		QWEN_FAIL(QWEN_ARENA_FULL_ERROR, "Arena Full: %zu bytes requested, %zu bytes available", num*sizeof(u8), arena->capacity);
+	if(!(arena && arena->base) || !out){
+		QWEN_FAIL(QWEN_NULLPTR_ERROR, "Argument(s) are NULL");
+	}
+	if(num > (SIZE_MAX / sizeof(f32))){
+		if(out)	*out = nullptr;
+		QWEN_FAIL(QWEN_SIZE_OVERFLOW_ERROR, "%zu elements x %zu element_size overflows size_t", num, sizeof(u8));
 	}
 	size_t size = num * sizeof(u8);
 	void* _local_ptr = nullptr;
@@ -542,7 +529,7 @@ QWEN_STATUS qwen_arena_alloc_u8(QWEN_ARENA* arena, u8** out, size_t num){
 		*out = nullptr;
 		return status; 
 	}
-	*out = _local_ptr;
+	*out = (u8*)_local_ptr;
 	return status;
 }
 
@@ -601,13 +588,11 @@ QWEN_STATUS qwen_safetensors_open(const char* path_to_file, const u8** file_data
 }
 
 QWEN_STATUS qwen_safetensors_close(const u8* file_data, size_t file_size){
-
 	//	invalid / NULL argumetns 
 	if(!file_data)
 		QWEN_FAIL(QWEN_NULLPTR_ERROR, "Arguments provided are nullptr");
 	if(file_size == 0){
-		i32 err = errno;
-		QWEN_FAIL(QWEN_BOUNDS_ERROR, "File size cannot be 0: %s", strerror(err));
+		QWEN_FAIL(QWEN_BOUNDS_ERROR, "File size cannot be 0: %s");
 	}
 
 	//	unmapping the file 

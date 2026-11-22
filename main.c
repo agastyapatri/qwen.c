@@ -12,9 +12,10 @@ static constexpr char MODEL_SAFETENSOR_PATH[] = "src/assets/model.safetensors";
 
 
 int main(int argc, char* argv[]){
+	char *help = "";
 	QWEN_CONFIG config = {.temperature = 0.0f, .top_p = 0.9f, .top_k = 1, .input = "", .seed = 0};
 	QWEN_OPTION options[] = {
-		{.short_name = 'h', .long_name = "help",        .dtype = ARG_STR,  .help = "Print the usage of the qwen CLI", .target = nullptr},
+		{.short_name = 'h', .long_name = "help",        .dtype = ARG_STR,  .help = "Print the usage of the qwen CLI", .target = &help},
 		{.short_name = 't', .long_name = "temperature", .dtype = ARG_FLOAT,  .help = "Sampling temperature, default = 0.0f", .target = &(config.temperature)},
 		{.short_name = 'p', .long_name = "top_p",       .dtype = ARG_FLOAT,  .help = "Top-P sampling value, default = 0.9f", .target = &(config.top_p)},
 		{.short_name = 'k', .long_name = "top_k",       .dtype = ARG_INT,  .help = "Top-K sampling value, default = 0.9f", .target = &(config.top_k)},
@@ -26,8 +27,9 @@ int main(int argc, char* argv[]){
 	constexpr i32 arg_count = (int)sizeof(options)/sizeof(options[0]);
 	QWEN_STATUS status = QWEN_ARGPARSE(argc, argv, options, arg_count);
 	if(status != QWEN_OK){
-		QWEN_FAIL(QWEN_ARG_FORMAT_ERROR, "qwen CLI error");
 		QWEN_USAGE(options, arg_count);
+		printf("\n");
+		QWEN_FAIL(QWEN_ARG_FORMAT_ERROR, "qwen CLI error");
 		return EXIT_FAILURE;
 	}
 
