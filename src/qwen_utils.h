@@ -11,6 +11,8 @@
 #include <stdbool.h> 
 #include <stdint.h>
 #include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
 
 
 //	convenience typedefs 
@@ -27,9 +29,39 @@ typedef double   f64;
 typedef _Float16 f16; 
 
 
+static inline float bf16_to_f32(uint16_t h) {
+    uint32_t bits = (uint32_t)h << 16;
+    f32 f; 
+	memcpy(&f, &bits, 4);
+    return f;
+}
+
+
+typedef enum {
+	QWEN_UNKNOWN,
+	QWEN_BOOL   , 
+    QWEN_U8     ,
+    QWEN_U16    ,
+    QWEN_U32    ,
+    QWEN_U64    ,
+    QWEN_I8     ,
+    QWEN_I16    ,
+    QWEN_I32    ,
+    QWEN_I64    ,
+	QWEN_F16    ,
+    QWEN_F32    ,
+    QWEN_F64    ,
+} QWEN_DTYPE;
+
+
 //	buffer sizes to prevent overloads
 static constexpr int QWEN_INPUT_LENGTH = 256; 
 static constexpr int QWEN_ARG_MAX_LENGTH = 16; 
+
+//	memory sizes for QWEN_ARENA
+static constexpr size_t KiB = 1024;
+static constexpr size_t MiB = 1024*KiB; 
+static constexpr size_t GiB = 1024*MiB; 
 
 
 //	Apple M-series chips have differently sized cache lines than linux 
@@ -42,43 +74,42 @@ static constexpr int QWEN_ARG_MAX_LENGTH = 16;
 #endif
 
 
-//	memory sizes for QWEN_ARENA
-static constexpr size_t KiB = 1024;
-static constexpr size_t MiB = 1024*KiB; 
-static constexpr size_t GiB = 1024*MiB; 
 
 
-//	convenience macros
-
+//	checking NULL and exiting if true
 #define CHECK_NULL(ptr, error_code) do { \
     if (!(ptr)) QWEN_FAIL((error_code), "%s is NULL", #ptr); } while (0)
 
 // better error messages
 #define QWEN_FAIL(code, ...) do { \
     fprintf(stderr, "%s:%d %s(): ", __FILE__, __LINE__, __func__); \
-    fprintf(stderr, __VA_ARGS__); fputc('\n', stderr); \
+    fprintf(stderr, __VA_ARGS__);\
+	fprintf(stderr, "\n"); \
     return (code); } while (0)
+
 
 //	error codes used throughout this project
 typedef enum {
-	QWEN_OK                      = 0,	// no error
-	QWEN_ARG_FORMAT_ERROR        = -1,	// formatting issues with the way command line arguments are being provided
-	QWEN_OPT_ERROR               = -2,	// user provided a CLI flag which is not supported.
-	QWEN_STR_BOUND_ERROR         = -3,	// length of the string exceeds its expected bounds
-	QWEN_ALLOC_ERROR             = -4, 	// memory allocation error for the arena
-	QWEN_NULLPTR_ERROR           = -5,  // argument provided to the function is a NULL or a nullptr;
-	QWEN_BOUNDS_ERROR            = -6,  // argument provided overflows / underflows a bound.
-	QWEN_ARENA_FULL_ERROR        = -7, 	// the request does not fit in the remaining space of the arena 
-	QWEN_ARENA_INVALID_MARK_ERROR= -8, 	// requested mark is beyond the current offset 
-	QWEN_SIZE_OVERFLOW_ERROR     = -9,  // element_count x element_size does not fit in size_t 
-	QWEN_FILE_OPEN_ERROR         = -10, // file opening error 
-	QWEN_MMAP_ERROR              = -11,
-	QWEN_NAN_ERROR               = -12
+	QWEN_OK                      = 0,	 // no error
+	QWEN_ARG_FORMAT_ERROR        = -1,	 // formatting issues with the way command line arguments are being provided
+	QWEN_OPT_ERROR               = -2,	 // user provided a CLI flag which is not supported.
+	QWEN_STR_BOUND_ERROR         = -3,	 // length of the string exceeds its expected bounds
+	QWEN_ALLOC_ERROR             = -4, 	 // memory allocation error for the arena
+	QWEN_NULLPTR_ERROR           = -5,   // argument provided to the function is a NULL or a nullptr;
+	QWEN_BOUNDS_ERROR            = -6,   // argument provided overflows / underflows a bound.
+	QWEN_ARENA_FULL_ERROR        = -7, 	 // the request does not fit in the remaining space of the arena 
+	QWEN_ARENA_INVALID_MARK_ERROR= -8, 	 // requested mark is beyond the current offset 
+	QWEN_SIZE_OVERFLOW_ERROR     = -9,   // element_count x element_size does not fit in size_t 
+	QWEN_FILE_OPEN_ERROR         = -10,  // file opening error 
+	QWEN_MMAP_ERROR              = -11,  // mmap-ing failed during file loading / arena allocation
+	QWEN_NAN_ERROR               = -12,  // NAN appared somewhere in the calculatoin 
+	QWEN_JSON_PARSE_ERROR        = -13,  // safetensor JSON header could not be parsed
 } QWEN_STATUS;
 
 
 //	possible datatypes for qwen CLI options
 typedef enum {ARG_BOOL, ARG_INT, ARG_FLOAT, ARG_STR} QWEN_ARG_TYPE;
+
 
 
 //	qwen inference parameters
@@ -100,6 +131,40 @@ typedef struct {
 	const char* help; 		// description for --help
 	void* target;			// target variable to store the CLI option value in 
 }QWEN_OPTION;
+
+//	qwen tensors 
+typedef struct {
+	char        name[128];
+	QWEN_DTYPE  dtype;
+	i32         ndim; 
+	i64         shape[4];
+	const void* data; 
+	size_t      nbytes;
+} qwen_tensor;
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 
 //	printing the qwen CLI usage; generated upon incorrect options or formatting errors
 static inline void QWEN_USAGE(QWEN_OPTION* options, size_t count){
@@ -222,11 +287,6 @@ QWEN_STATUS qwen_arena_alloc_f32(QWEN_ARENA* arena, f32** out, size_t num);
 QWEN_STATUS qwen_arena_alloc_u8(QWEN_ARENA* arena, u8** out, size_t num);
 
 
-
-
-
-
-
 /*
  *	memory mapped opening of a safetensor file
  */
@@ -241,8 +301,8 @@ QWEN_STATUS qwen_safetensors_open(const char* path_to_file, const u8** file_data
 QWEN_STATUS qwen_safetensors_close(const u8* file_data, size_t file_size);
 
 
-[[nodiscard]] 
-QWEN_STATUS qwen_safetensors_read(const char* path_to_file);
+// [[nodiscard]] 
+// QWEN_STATUS qwen_safetensors_read(const u8** data, size_t size);
 
 
 
@@ -419,7 +479,7 @@ QWEN_STATUS   qwen_arena_init(QWEN_ARENA* arena, size_t capacity){
 		i32 err = errno;
 		QWEN_FAIL(QWEN_ALLOC_ERROR, "mmap(%zu) failed: %s", size, strerror(err));
 	} 
-	assert(((uintptr_t)p % MEMOMEMORY_ALIGNMENT) == 0);
+	assert(((uintptr_t)p % MEMORY_ALIGNMENT) == 0);
 	arena->base = (u8*)p;
 	arena->capacity = size;
 	arena->offset = 0;
@@ -586,6 +646,10 @@ QWEN_STATUS qwen_safetensors_open(const char* path_to_file, const u8** file_data
 	close(fd);
 	return QWEN_OK;
 }
+
+
+
+
 
 QWEN_STATUS qwen_safetensors_close(const u8* file_data, size_t file_size){
 	//	invalid / NULL argumetns 

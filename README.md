@@ -34,8 +34,8 @@ This is a from-scratch implementation of `alibaba/qwen2.5-0.5B` inference in C23
 
 
 
-I'm looking for a role where I experience a tight feedback loop between my work and it's impact. I enjoy solving tough problems where I can draw upon all of my facets to get the job done. 
-
+What do i want the `parse_safetensors_json_header` function to do? 
+-   construct the tensor object on the fly
 
 
 
