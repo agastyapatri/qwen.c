@@ -58,6 +58,26 @@ static bool tok_u64(const char* js, const jsmntok_t* t, u64* out){
 	return true;
 }
 
+
+static inline char* tok_type(const jsmntok_t* t){
+	switch (t->type) {
+		case JSMN_PRIMITIVE:
+			return "JSMN_PRIMITIVE";
+		case JSMN_STRING:
+			return "JSMN_STRING";
+		case JSMN_ARRAY:
+			return "JSMN_ARRAY";
+		case JSMN_OBJECT:
+			return "JSMN_OBJECT";
+		case JSMN_UNDEFINED:
+			return "JSMN_UNDEFINED";
+	}
+	return nullptr;
+}
+
+
+
+
 //	What do i want this function to do? 
 static QWEN_STATUS qwen_read_safetensors(const u8* base, size_t size){
 	// size_t offset = 0;
@@ -87,51 +107,6 @@ static QWEN_STATUS qwen_read_safetensors(const u8* base, size_t size){
 	if(parsed != num_tokens || tokens[0].type != JSMN_OBJECT)
 		QWEN_FAIL(QWEN_JSON_PARSE_ERROR, "JSON parsing failed in model.safetensors");
 	
-
-	// for(i32 k = 0; k < tokens[0].size; k++){
-	// 	const jsmntok_t* name = &tokens[i++]; //key, starting from i = 1
-	// 	const jsmntok_t* obj  = &tokens[i];   //value, starting from i = 2
-	// 	if(tok_eq(json_data, name, "__metadata__")){
-	// 		i = tok_skip(tokens, i);
-	// 		continue;
-	// 	}
-	// 	i32 nfields = obj->size;
-	// 	i++;
-	// 	for(i32 f = 0; f < nfields; f++){
-	// 		const jsmntok_t* fkey = &tokens[i++];
-	// 		const jsmntok_t* obj = &tokens[i];
-	//
-	//
-	//
-	// 	}
-	// }
-	// if(obj->type != JSMN_OBJECT)
-	for(i32 i = 0; i < num_tokens; i++){
-		const jsmntok_t current = tokens[i];
-		const jsmntype_t type   = current.type; 
-		const i32        start  = current.start;
-		const i32        end    = current.end  ;
-		const i32       size    = current.size  ;
-		if(type == JSMN_STRING){
-			i32 len = end - start;
-			char tensor_name[len + 1];
-			for(i32 j = start; j < end; j++)
-				tensor_name[j] = *(json_data + j);
-			// tensor_name[len] = '\0';
-			printf("%s\n", tensor_name);
-			
-
-		}
-
-
-	}
-
-
-
-
-
-
-
 	
 
 	

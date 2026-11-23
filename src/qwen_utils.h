@@ -132,29 +132,6 @@ typedef struct {
 	void* target;			// target variable to store the CLI option value in 
 }QWEN_OPTION;
 
-//	qwen tensors 
-typedef struct {
-	char        name[128];
-	QWEN_DTYPE  dtype;
-	i32         ndim; 
-	i64         shape[4];
-	const void* data; 
-	size_t      nbytes;
-} qwen_tensor;
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 
 
 

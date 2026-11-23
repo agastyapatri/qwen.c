@@ -34,25 +34,38 @@ static constexpr i32 NUM_KV_HEADS =  2 ;
 
 
 
-
-//	purely manages the raw heap allocation lifetime
-typedef struct float_data {
-	u32 capacity; 
-	u32* ref_count;
-	f32* data; 
-} float_data;
-
-
-typedef struct tensor {
-	u32 ndim;
-	u32 size;
-	u32 shape[4];
-	u32 strides[4];
-	float_data* store;
-	f32* data;
-} tensor;
+//	qwen tensors 
+typedef struct {
+	char        name[128];
+	QWEN_DTYPE  dtype;
+	i32         ndim; 
+	i64         shape[4];
+	const void* data; 
+	size_t      nbytes;
+} qwen_tensor;
 
 
+//	a single layer of the qwen forward pass 
+typedef struct {
+	float* attn_norm; 
+	float* wq;
+	float* bq;
+	float* wk;
+	float* bk;
+	float* wv;
+	float* bv;
+	float* wo;
+	float* ffn_norm;
+	float* w_gate; 
+	float* w_up;
+	float* w_down;
+} qwen_layer ;
+
+
+typedef struct {
+	float* embed;
+	qwen_layer layers[24];
+} QWEN_WEIGHTS;
 
 
 
@@ -61,5 +74,8 @@ typedef struct tensor {
 
 
 
-void print();
+
+
+
+
 #endif
