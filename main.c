@@ -1,6 +1,7 @@
 #include "qwen.h"
 #include <stddef.h>
 #include <stdlib.h>
+#include <time.h>
 
 #define QWEN_UTILS_IMPLEMENTATION
 #include "qwen_utils.h"
@@ -58,7 +59,6 @@ static bool tok_u64(const char* js, const jsmntok_t* t, u64* out){
 	return true;
 }
 
-
 static inline char* tok_type(const jsmntok_t* t){
 	switch (t->type) {
 		case JSMN_PRIMITIVE:
@@ -77,9 +77,7 @@ static inline char* tok_type(const jsmntok_t* t){
 
 
 
-
-//	What do i want this function to do? 
-static QWEN_STATUS qwen_read_safetensors(const u8* base, size_t size){
+static QWEN_STATUS qwen_read_safetensors_metadata(const u8* base, size_t size){
 	// size_t offset = 0;
 	if(!base)
 		QWEN_FAIL(QWEN_NULLPTR_ERROR, "path_to_file is NULL");
@@ -106,10 +104,81 @@ static QWEN_STATUS qwen_read_safetensors(const u8* base, size_t size){
 	i32 parsed = jsmn_parse(&parser, json_data, (size_t)N, tokens, num_tokens);
 	if(parsed != num_tokens || tokens[0].type != JSMN_OBJECT)
 		QWEN_FAIL(QWEN_JSON_PARSE_ERROR, "JSON parsing failed in model.safetensors");
-	
-	
 
-	
+	i32 num_tensors = 0;
+	for(i32 i = 0; i < num_tokens; i++){
+		const jsmntok_t* current_token = &(tokens[i]); 
+		if(tok_eq(json_data, current_token, "__metadata__") || 
+			tok_eq(json_data, current_token, "format") || 
+			tok_eq(json_data, current_token, "pt")){
+			continue;
+		}
+
+
+		//	check if the current token is a model tensor
+		bool IS_CURRENT_MODEL_WEIGHT = false;
+		if(current_token->type == JSMN_STRING){
+			if(current_token->end - current_token->start < 0)	QWEN_FAIL(QWEN_JSON_PARSE_ERROR, "Invalid start / end offsets in safetensor JSON header");
+			IS_CURRENT_MODEL_WEIGHT = !(memcmp(json_data + current_token->start, "model.", 6));
+		}
+
+		//	if it is a model weight, extract and increment i to the end of params
+		if(!IS_CURRENT_MODEL_WEIGHT)	continue;
+		num_tensors++;
+		/* 
+		A typical model weight JSON object looks like this. Length can vary depending on the shape of the weight matrix. 
+			JSMN_STRING
+				JSMN_OBJECT
+				JSMN_STRING
+				JSMN_STRING
+				JSMN_STRING
+				JSMN_ARRAY
+				JSMN_PRIMITIVE
+				JSMN_PRIMITIVE
+				JSMN_STRING
+				JSMN_ARRAY
+				JSMN_PRIMITIVE
+				JSMN_PRIMITIVE
+		I have to iterate through this array, extract all the info as i go along
+		*/
+		u64 tensor_shapes[4] = {0, 0, 0, 0};   // shape0, shape1, offset_start, offset_end
+		bool is_weight_2d = (tokens[i + 7].type == JSMN_PRIMITIVE);
+		if(is_weight_2d){
+			const jsmntok_t* shape0 = &(tokens[i + 6]);
+			const jsmntok_t* shape1 = &(tokens[i + 7]);
+			const jsmntok_t* offset_start = &(tokens[i + 10]);
+			const jsmntok_t* offset_end = &(tokens[i + 11]);
+
+			tok_u64(json_data, shape0, &(tensor_shapes[0]));
+			tok_u64(json_data, shape1, &(tensor_shapes[1]));
+			tok_u64(json_data, offset_start, &(tensor_shapes[2]));
+			tok_u64(json_data, offset_end, &(tensor_shapes[3]));
+			tensor_shapes[2] += 8 + N;
+			tensor_shapes[3] += 8 + N;
+			i+=11;
+		}else{
+			const jsmntok_t* shape0 = &(tokens[i + 6]);
+			const jsmntok_t* offset_start = &(tokens[i + 9]);
+			const jsmntok_t* offset_end = &(tokens[i + 10]);
+			tok_u64(json_data, shape0, &(tensor_shapes[0]));
+			tensor_shapes[1] = 1;
+			tok_u64(json_data, offset_start, &(tensor_shapes[2]));
+			tok_u64(json_data, offset_end, &(tensor_shapes[3]));
+			tensor_shapes[2] += 8 + N;
+			tensor_shapes[3] += 8 + N;
+			i+=10;
+		}
+		assert(tensor_shapes[3] - tensor_shapes[2] == 2*(tensor_shapes[0] * tensor_shapes[1]));
+
+
+
+
+
+
+	}
+	printf("%d\n", num_tensors);
+
+
 
 
 
@@ -144,23 +213,28 @@ int main(int argc, char* argv[]){
 
 	//	loading the memory arena 
 	QWEN_ARENA arena; 
-	status = qwen_arena_init(&arena, 2*GiB); //	10 bytes
+	status = qwen_arena_init(&arena, 2*GiB); //	2 * 1024 * 1024 * 1024 bytes
 
 
 	//	loadin the safetensors file
 	const u8* safetensor_data = nullptr;
 	size_t file_size = 0;
 	status = qwen_safetensors_open(MODEL_SAFETENSOR_PATH, &safetensor_data, &file_size);
-	if(status != QWEN_OK){
-		QWEN_FAIL(status, "%s opening failed", MODEL_SAFETENSOR_PATH);
-	}
+	if(status != QWEN_OK)	QWEN_FAIL(status, "%s opening failed", MODEL_SAFETENSOR_PATH);
 
-	//	READING THE SAFETENSOR DATA INTO THE MODEL
-	//	1.	From the JSON header, get: 
-	//		-	number of tensors
-	//		-	shape, size, nbytes, etc. 
-	//	2.	build the model?
-	status = qwen_read_safetensors(safetensor_data, file_size);
+
+
+	//	reading the safetensors JSON metadata: extracting a set of tensor offsets into the safetensor data buffer.
+	struct timespec start, end;
+	int clock_base = TIME_MONOTONIC;
+	if(timespec_get(&start, clock_base) == 0){
+		clock_base = TIME_UTC;
+		timespec_get(&start, clock_base);
+	}
+	status = qwen_read_safetensors_metadata(safetensor_data, file_size);
+	timespec_get(&end, clock_base);
+	f64 elapsed = (f64)(end.tv_sec - start.tv_sec) + (double)(end.tv_nsec - start.tv_nsec)/1e9;
+	printf("Time taken to read model.safetensors is: %.9f seconds\n", elapsed);
 
 
 
