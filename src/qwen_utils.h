@@ -265,22 +265,39 @@ QWEN_STATUS qwen_arena_alloc_u8(QWEN_ARENA* arena, u8** out, size_t num);
 
 
 /*
- *	memory mapped opening of a safetensor file
+ *	MEMORY MAPPED OPENING OF A SAFETENSOR FILE
  */
 [[nodiscard]]
 QWEN_STATUS qwen_safetensors_open(const char* path_to_file, const u8** file_data, size_t* file_size);
 
 
 /*
- *	closing the safetensor file	
+ *	CLOSING THE SAFETENSOR FILE	
  */
 [[nodiscard]]
 QWEN_STATUS qwen_safetensors_close(const u8* file_data, size_t file_size);
 
 
-// [[nodiscard]] 
-// QWEN_STATUS qwen_safetensors_read(const u8** data, size_t size);
+//	Struct to track the model weight shapes and offsets
+typedef struct{
+	i32 num_tensors;
+} QWEN_MODEL_METADATA;
 
+
+/*
+ * RETRIEVING THE WEIGHT MATRIX SHAPES, DATA OFFSETS FROM THE SAFETENSOR JSON HEADER.
+ *
+ * This function reads ONLY the JSON header from the safetensors file and 
+ * stores for each tensor, the shape and data offsets. 
+ *
+ * THIS FUNCTION DOES NOT ACTUALLY STORE THE RAW TENSOR DATA. That will come later.
+ *
+ * -	const u8* base: address to the beginning of the safetensors file
+ * -	size_t size: number of bytes in that file
+ * -	QWEN_MODEL_METADATA* metadata: pointer to the struct which stores the tensor metadata.
+ */
+[[nodiscard]]
+QWEN_STATUS qwen_safetensors_read_metadata(const u8* base, size_t size, QWEN_MODEL_METADATA* metadata);
 
 
 
