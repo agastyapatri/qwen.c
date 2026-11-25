@@ -10,11 +10,9 @@ static constexpr char MODEL_SAFETENSOR_PATH[] = "src/assets/model.safetensors";
 
 
 
-
-
 int main(int argc, char* argv[]){
 	char *help = "";
-	QWEN_CONFIG config = {.temperature = 0.0f, .top_p = 0.9f, .top_k = 1, .input = "", .seed = 0};
+	QWEN_CLI_CONFIG config = {.temperature = 0.0f, .top_p = 0.9f, .top_k = 1, .input = "", .seed = 0};
 	QWEN_OPTION options[] = {
 		{.short_name = 'h', .long_name = "help",        .dtype = ARG_STR,  .help = "Print the usage of the qwen CLI", .target = &help},
 		{.short_name = 't', .long_name = "temperature", .dtype = ARG_FLOAT,  .help = "Sampling temperature, default = 0.0f", .target = &(config.temperature)},
@@ -36,8 +34,9 @@ int main(int argc, char* argv[]){
 
 
 	//	loading the memory arena 
-	QWEN_ARENA arena; 
-	status = qwen_arena_init(&arena, 2*GiB); //	2 * 1024 * 1024 * 1024 bytes
+	QWEN_ARENA ARENA; 
+	status = qwen_arena_init(&ARENA, 2*GiB); //	2 * 1024 * 1024 * 1024 bytes
+	if(status != QWEN_OK) QWEN_FAIL(status, "Metadata arena initialization failed");
 
 	/*
 	*	loadin the safetensors file
@@ -51,18 +50,40 @@ int main(int argc, char* argv[]){
 
 	//	reading the safetensors JSON metadata: extracting a set of tensor offsets into the safetensor data buffer.
 	QWEN_MODEL_METADATA metadata = {.num_tensors = 0, .tensors = nullptr};
-	status = qwen_safetensors_read_metadata(safetensor_data, file_size, &metadata, &arena);
+	status = qwen_safetensors_read_metadata(safetensor_data, file_size, &metadata, &ARENA);
 	if(status != QWEN_OK)	QWEN_FAIL(status, "%s JSON header parsing failed", MODEL_SAFETENSOR_PATH);
 
-	// TODO: read the raw data from the mmaped safetensor file into the weight structs which live in the arena
+
+	
+	/*
+	 *	LOADING THE TENSOR DATA FROM SAFETENSORS INTO struct QWEN
+	 */
+	QWEN model;
+	status = qwen_model_init(&model);
+	if(status != QWEN_OK)	QWEN_FAIL(status, "Model load failed");
 
 
+	// printf("%d\n", model.config->hidden_size);
+
+
+
+
+
+	// status = qwen_model_load(&model, &metadata, &ARENA, safetensor_data, NUM_HIDDEN_LAYERS);
+	// if(status != QWEN_OK)	QWEN_FAIL(status, "Model load failed");
+
+
+
+
+
+
+
+	// RELEASING ALL MMAPED MEMORY BACK TO THE OS 
 	status = qwen_safetensors_close(safetensor_data, file_size);
 	if(status != QWEN_OK)	QWEN_FAIL(status, "%s closing failed", MODEL_SAFETENSOR_PATH);
-	status = qwen_arena_destroy(&arena);
+	status = qwen_arena_destroy(&ARENA);
 	return EXIT_SUCCESS;
 }
-
 
 
 

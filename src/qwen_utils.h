@@ -121,7 +121,7 @@ typedef struct {
 	const char*  input;
 	i32          steps;
 	i32          seed;
-} QWEN_CONFIG;
+} QWEN_CLI_CONFIG;
 
 
 //	qwen CLI option struct
@@ -265,12 +265,12 @@ QWEN_STATUS qwen_arena_alloc_f32(QWEN_ARENA* arena, f32** out, size_t num);
 
 
 typedef struct {
-	const char* name; 	// points into the mmaped JSON. Not a copy
-	i32 name_len; 		// JSON strings are not null terminated
-	i32 ndim; 			// 1 or 2 for the weights of this model
-	u64 shape[2];		// [dim0, 1] for rank 1 matrices
-	const u8* data;		// base + 8 + N + data_offsets[0]
-	size_t nbytes; 		// data_offsets[1] - data_offsets[0]
+	const char* name; 	       // points into the mmaped JSON. Not a copy
+	i32 name_len; 		       // JSON strings are not null terminated
+	i32 ndim; 			       // 1 or 2 for the weights of this model
+	u64 shape[2];		       // [dim0, 1] for rank 1 matrices
+	const u8* data_offset;		// base + 8 + N + data_offsets[0] into the safetensor buffer
+	size_t nbytes; 		        // data_offsets[1] - data_offsets[0]
 } QWEN_TENSOR_DESC;
 
 //	Struct to track the model weight shapes and offsets
@@ -286,15 +286,11 @@ typedef struct{
 [[nodiscard]]
 QWEN_STATUS qwen_safetensors_open(const char* path_to_file, const u8** file_data, size_t* file_size);
 
-
 /*
  *	CLOSING THE SAFETENSOR FILE	
  */
 [[nodiscard]]
 QWEN_STATUS qwen_safetensors_close(const u8* file_data, size_t file_size);
-
-
-
 
 /*
  * RETRIEVING THE WEIGHT MATRIX SHAPES, DATA OFFSETS FROM THE SAFETENSOR JSON HEADER.
@@ -775,7 +771,6 @@ QWEN_STATUS qwen_safetensors_read_metadata(const u8* base, size_t size, QWEN_MOD
 			continue;
 		}
 
-
 		//	check if the current token is a model tensor
 		bool IS_CURRENT_MODEL_WEIGHT = false;
 		if(current_token->type == JSMN_STRING){
@@ -788,8 +783,18 @@ QWEN_STATUS qwen_safetensors_read_metadata(const u8* base, size_t size, QWEN_MOD
 
 		//	if it is a model weight, extract and increment i to the end of params
 		if(!IS_CURRENT_MODEL_WEIGHT)	continue;
+
 		if(idx >= NUM_TENSORS)
 			FAIL_RESET(QWEN_JSON_PARSE_ERROR, "Found more tensors than the top level keys (%d)", NUM_TENSORS);
+
+		// extracting the name of the tensor 
+
+
+
+
+
+
+
 		/* 
 		A typical model weight JSON object looks like this. Length can vary depending on the shape of the weight matrix. 
 			JSMN_STRING
@@ -847,13 +852,13 @@ QWEN_STATUS qwen_safetensors_read_metadata(const u8* base, size_t size, QWEN_MOD
 			FAIL_RESET(QWEN_BOUNDS_ERROR, "tensor %d: byte count does not match bf16 shape", idx);
 
 		// populating the current entry of the tensor metadata table
-		_tensors[idx].ndim     = ndim;
-		_tensors[idx].shape[0] = tensor_shapes[0];
-		_tensors[idx].shape[1] = tensor_shapes[1];
-		_tensors[idx].nbytes   = tensor_shapes[3] - tensor_shapes[2];
-		_tensors[idx].data     = (base + tensor_shapes[2]);
-		_tensors[idx].name     = json_data + current_token->start;
-		_tensors[idx].name_len = current_token->end - current_token->start;
+		_tensors[idx].ndim        = ndim;
+		_tensors[idx].shape[0]    = tensor_shapes[0];
+		_tensors[idx].shape[1]    = tensor_shapes[1];
+		_tensors[idx].nbytes      = tensor_shapes[3] - tensor_shapes[2];
+		_tensors[idx].data_offset = (base + tensor_shapes[2]);
+		_tensors[idx].name        = json_data + current_token->start;
+		_tensors[idx].name_len    = current_token->end - current_token->start;
 
 
 
