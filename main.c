@@ -13,7 +13,7 @@ static constexpr char MODEL_SAFETENSOR_PATH[] = "src/assets/model.safetensors";
 #include "jsmn.h"
 
 [[nodiscard]]
-QWEN_STATUS qwen_safetensors_read_metadata(const u8* base, size_t size, QWEN_MODEL_METADATA* metadata, QWEN_ARENA* scratch);
+QWEN_STATUS qwen_safetensors_read_metadata(const u8* base, size_t size, QWEN_MODEL_METADATA* metadata, QWEN_ARENA* arena);
 
 
 
@@ -55,9 +55,12 @@ int main(int argc, char* argv[]){
 	if(status != QWEN_OK)	QWEN_FAIL(status, "%s opening failed", MODEL_SAFETENSOR_PATH);
 
 	//	reading the safetensors JSON metadata: extracting a set of tensor offsets into the safetensor data buffer.
-	QWEN_MODEL_METADATA* metadata = nullptr;
-	status = qwen_safetensors_read_metadata(safetensor_data, file_size, metadata, &arena);
+	QWEN_MODEL_METADATA metadata = {.num_tensors = 0, .tensors = nullptr};
+	status = qwen_safetensors_read_metadata(safetensor_data, file_size, &metadata, &arena);
 	if(status != QWEN_OK)	QWEN_FAIL(status, "%s JSON header parsing failed", MODEL_SAFETENSOR_PATH);
+	for(i32 i = 0; i < metadata.num_tensors; i++){
+		printf("%d, %zu, %zu, %zu\n", metadata.tensors[i].ndim, metadata.tensors[i].shape[0], metadata.tensors[i].shape[1], metadata.tensors[i].nbytes);
+	}
 
 
 
@@ -129,10 +132,10 @@ static inline char* tok_type(const jsmntok_t* t){
 
 
 
-QWEN_STATUS qwen_safetensors_read_metadata(const u8* base, size_t size, QWEN_MODEL_METADATA* metadata, QWEN_ARENA* scratch){
+QWEN_STATUS qwen_safetensors_read_metadata(const u8* base, size_t size, QWEN_MODEL_METADATA* metadata, QWEN_ARENA* arena){
 	// size_t offset = 0;
-	if(!base)
-		QWEN_FAIL(QWEN_NULLPTR_ERROR, "path_to_file is NULL");
+	if(!(base && metadata && arena))
+		QWEN_FAIL(QWEN_NULLPTR_ERROR, "Argument(s) is NULL");
 	//	the JSON header length is given by the first 8 bytes of the data buffer
 	u64 N = 0;		
 	memcpy(&N, base, sizeof(u64));
@@ -157,11 +160,26 @@ QWEN_STATUS qwen_safetensors_read_metadata(const u8* base, size_t size, QWEN_MOD
 	if(parsed != num_tokens || tokens[0].type != JSMN_OBJECT)
 		QWEN_FAIL(QWEN_JSON_PARSE_ERROR, "JSON parsing failed in model.safetensors");
 
-	i32 num_tensors = 0;
+
+	const i32 NUM_TENSORS = (tokens[0].type == JSMN_OBJECT) ? tokens[0].size - 1 : 0;
+	const size_t entry_mark = qwen_arena_mark(arena); 	// bookmark for re-setting the arena offset upon a failed allocation
+	#define FAIL_RESET(code, ...) do { \
+		qwen_arena_reset_to(arena, entry_mark); \
+		QWEN_FAIL((code), __VA_ARGS__); } while (0)
+
+	//	allocating the array of tensors
+	QWEN_TENSOR_DESC* _tensors = nullptr; // local variable for arena alloc
+	QWEN_STATUS alloc_status = qwen_arena_alloc_u8(arena, (u8**)&_tensors, NUM_TENSORS * sizeof(QWEN_TENSOR_DESC));
+	if(alloc_status != QWEN_OK){
+		QWEN_FAIL(QWEN_ALLOC_ERROR, "Arena allocation failed for the QWEN_TENSOR_DESC array");
+	} 
+
+	//	reading the tensor info from the safetensors file into the metadata table.
+	i32 idx = 0;		// 0 <= idx < 290
 	for(i32 i = 0; i < num_tokens; i++){
 		const jsmntok_t* current_token = &(tokens[i]); 
 		if(tok_eq(json_data, current_token, "__metadata__") || 
-			tok_eq(json_data, current_token, "format") || 
+			tok_eq(json_data, current_token, "format")      || 
 			tok_eq(json_data, current_token, "pt")){
 			continue;
 		}
@@ -170,13 +188,21 @@ QWEN_STATUS qwen_safetensors_read_metadata(const u8* base, size_t size, QWEN_MOD
 		//	check if the current token is a model tensor
 		bool IS_CURRENT_MODEL_WEIGHT = false;
 		if(current_token->type == JSMN_STRING){
-			if(current_token->end - current_token->start < 0)	QWEN_FAIL(QWEN_JSON_PARSE_ERROR, "Invalid start / end offsets in safetensor JSON header");
+			if(current_token->end - current_token->start < 0){
+				FAIL_RESET(QWEN_JSON_PARSE_ERROR, "Invalid start / end offsets in safetensor JSON header");
+			} 
+			// create the name of the token here
+			// for(i32 _k = current_token->start; _k < current_token->end; _k++){
+			// 	name[i] =  *(json_data + _k);
+			// }
 			IS_CURRENT_MODEL_WEIGHT = !(memcmp(json_data + current_token->start, "model.", 6));
 		}
 
+
 		//	if it is a model weight, extract and increment i to the end of params
 		if(!IS_CURRENT_MODEL_WEIGHT)	continue;
-		num_tensors++;
+		if(idx >= NUM_TENSORS)
+			FAIL_RESET(QWEN_JSON_PARSE_ERROR, "Found more tensors than the top level keys (%d)", NUM_TENSORS);
 		/* 
 		A typical model weight JSON object looks like this. Length can vary depending on the shape of the weight matrix. 
 			JSMN_STRING
@@ -194,34 +220,61 @@ QWEN_STATUS qwen_safetensors_read_metadata(const u8* base, size_t size, QWEN_MOD
 		I have to iterate through this array, extract all the info as i go along
 		*/
 		u64 tensor_shapes[4] = {0, 0, 0, 0};   // shape0, shape1, offset_start, offset_end
+		i32 ndim = 0;
+		bool ok = false;
 		bool is_weight_2d = (tokens[i + 7].type == JSMN_PRIMITIVE);
 		if(is_weight_2d){
+			ndim = 2;
 			const jsmntok_t* shape0 = &(tokens[i + 6]);
 			const jsmntok_t* shape1 = &(tokens[i + 7]);
 			const jsmntok_t* offset_start = &(tokens[i + 10]);
 			const jsmntok_t* offset_end = &(tokens[i + 11]);
 
-			tok_u64(json_data, shape0, &(tensor_shapes[0]));
-			tok_u64(json_data, shape1, &(tensor_shapes[1]));
-			tok_u64(json_data, offset_start, &(tensor_shapes[2]));
-			tok_u64(json_data, offset_end, &(tensor_shapes[3]));
-			tensor_shapes[2] += 8 + N;
-			tensor_shapes[3] += 8 + N;
+			// if the shape token contains corrupted / unexpected data, fail
+			ok = tok_u64(json_data, shape0, &(tensor_shapes[0]))       && 
+				 tok_u64(json_data, shape1, &(tensor_shapes[1]))       && 
+				 tok_u64(json_data, offset_start, &(tensor_shapes[2])) && 
+				 tok_u64(json_data, offset_end, &(tensor_shapes[3]));
 			i+=11;
+
 		}else{
+			ndim  = 1;
 			const jsmntok_t* shape0 = &(tokens[i + 6]);
 			const jsmntok_t* offset_start = &(tokens[i + 9]);
 			const jsmntok_t* offset_end = &(tokens[i + 10]);
-			tok_u64(json_data, shape0, &(tensor_shapes[0]));
+
+			// if the shape token contains corrupted / unexpected data, fail
+			ok = tok_u64(json_data, shape0, &(tensor_shapes[0]))       && 
+				 tok_u64(json_data, offset_start, &(tensor_shapes[2])) && 
+				 tok_u64(json_data, offset_end, &(tensor_shapes[3]));
 			tensor_shapes[1] = 1;
-			tok_u64(json_data, offset_start, &(tensor_shapes[2]));
-			tok_u64(json_data, offset_end, &(tensor_shapes[3]));
-			tensor_shapes[2] += 8 + N;
-			tensor_shapes[3] += 8 + N;
 			i+=10;
 		}
-		assert(tensor_shapes[3] - tensor_shapes[2] == 2*(tensor_shapes[0] * tensor_shapes[1]));
+		if(!ok)
+			FAIL_RESET(QWEN_JSON_PARSE_ERROR, "tensor %d: non-numerical data shape or offest", idx);
+		tensor_shapes[2] += 8 + N;
+		tensor_shapes[3] += 8 + N;
+		if(tensor_shapes[3] < tensor_shapes[2] || tensor_shapes[3] > size)
+			FAIL_RESET(QWEN_BOUNDS_ERROR, "tensor %d: data offsets are outside the file", idx);
+		if (tensor_shapes[3] - tensor_shapes[2] != 2*(tensor_shapes[0] * tensor_shapes[1]))
+			FAIL_RESET(QWEN_BOUNDS_ERROR, "tensor %d: byte count does not match bf16 shape", idx);
+
+		// populating the current entry of the tensor metadata table
+		_tensors[idx].ndim     = ndim;
+		_tensors[idx].shape[0] = tensor_shapes[0];
+		_tensors[idx].shape[1] = tensor_shapes[1];
+		_tensors[idx].nbytes   = tensor_shapes[3] - tensor_shapes[2];
+		_tensors[idx].name_len = current_token->end - current_token->start;
+		_tensors[idx].data     = (base + 8 + N + tensor_shapes[2]);
+
+
+
+
+		idx++;
 	}
+	assert(idx == NUM_TENSORS);
+	metadata->tensors = (QWEN_TENSOR_DESC*)_tensors;
+	metadata->num_tensors = NUM_TENSORS;
 	return QWEN_OK;
 }
 

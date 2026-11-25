@@ -56,8 +56,8 @@ typedef enum {
 
 
 //	buffer sizes to prevent overloads
-static constexpr int QWEN_INPUT_LENGTH = 256; 
-static constexpr int QWEN_ARG_MAX_LENGTH = 16; 
+static constexpr i32 QWEN_INPUT_LENGTH = 256; 
+static constexpr i32 QWEN_ARG_MAX_LENGTH = 16; 
 
 //	memory sizes for QWEN_ARENA
 static constexpr size_t KiB = 1024;
@@ -234,8 +234,7 @@ resetting the offset to a location; all memory after mark will be overwritten.
 
 mark is an earlier offset value which has been saved by the user.
 */
-[[nodiscard]]
-QWEN_STATUS   qwen_arena_reset_to(QWEN_ARENA* arena, size_t mark);
+void qwen_arena_reset_to(QWEN_ARENA* arena, size_t mark);
 
 //	releasing the memory pool
 [[nodiscard]]
@@ -261,8 +260,7 @@ QWEN_STATUS qwen_arena_alloc_f32(QWEN_ARENA* arena, f32** out, size_t num);
  * -	u8** out: pointer to the location of the target buffer 
  * - 	size_t num: number of elements of u8 that the buffer is equalling / size of the u8 array needed.
 */
-[[nodiscard]] 
-QWEN_STATUS qwen_arena_alloc_u8(QWEN_ARENA* arena, u8** out, size_t num);
+[[nodiscard]] QWEN_STATUS qwen_arena_alloc_u8(QWEN_ARENA* arena, u8** out, size_t num);
 
 
 /*
@@ -286,7 +284,7 @@ typedef struct {
 	const char* name; 	// points into the mmaped JSON. Not a copy
 	i32 name_len; 		// JSON strings are not null terminated
 	i32 ndim; 			// 1 or 2 for the weights of this model
-	u64 shape[2];		
+	u64 shape[2];		// [dim0, 1] for rank 1 matrices
 	const u8* data;		// base + 8 + N + data_offsets[0]
 	size_t nbytes; 		// data_offsets[1] - data_offsets[0]
 } QWEN_TENSOR_DESC;
@@ -520,15 +518,11 @@ QWEN_STATUS   qwen_arena_destroy(QWEN_ARENA* arena){
  
 
 
-QWEN_STATUS   qwen_arena_reset_to(QWEN_ARENA* arena, size_t mark){
-	if(!arena)	        QWEN_FAIL(QWEN_NULLPTR_ERROR, "arena is NULL");
-	if(!arena->base)	QWEN_FAIL(QWEN_NULLPTR_ERROR, "arena->base is NULL");
-	if(mark > arena->offset){
-		QWEN_FAIL(QWEN_ARENA_INVALID_MARK_ERROR, "Invalid mark: requested mark (%zu) > current offset (%zu)", mark, arena->offset);
-	}
+void qwen_arena_reset_to(QWEN_ARENA* arena, size_t mark){
+	if(!arena)	        exit(EXIT_FAILURE);
+	if(!arena->base)	exit(EXIT_FAILURE);
+	assert(mark < arena->offset);		// rewind is not possible if the mark provided is > the current offset.
 	arena->offset  = mark;
-	return QWEN_OK;
-
 }
 
 
