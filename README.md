@@ -17,7 +17,7 @@ This is a from-scratch implementation of `alibaba/qwen2.5-0.5B` inference in C23
 1.  Build the supporting infra: 
     -   DONE: ~CLI utility for inference parameters~
     -   DONE: ~Custom arena allocator~ 
-    -   `model.safetensors` reader 
+    -   UNDERWAY: `model.safetensors` reader 
     -   Testing harness against the data collected from pytorch 
 
 2.  `qwen2.5-0.5B` forward pass: 
@@ -31,11 +31,10 @@ This is a from-scratch implementation of `alibaba/qwen2.5-0.5B` inference in C23
     -   Add batching for multiple requests
 
 
-
-
-
-What do i want the `parse_safetensors_json_header` function to do? 
--   construct the tensor object on the fly
-
+##  LOADING WEIGHTS 
+Weight loading is three separate jobs. 
+1.  **Describe**: Parse the JSON header of the `safetensors` into a table of facts about each tensor: name, dtype, shape, where the bytes are. No model knowledge and no allocation of weight memory
+2.  **Bind**: Decide which tensor goes in which slot of the model struct. 
+3.  **Materialize**: Get an arena buffer for that slot and convert the bf16 bytes from the mmap into fp32
 
 

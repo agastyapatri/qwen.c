@@ -9,6 +9,7 @@
 #define QWEN_UTILS_H
 #include <stdarg.h> 
 #include <stdbool.h> 
+#include <stddef.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -278,10 +279,24 @@ QWEN_STATUS qwen_safetensors_open(const char* path_to_file, const u8** file_data
 QWEN_STATUS qwen_safetensors_close(const u8* file_data, size_t file_size);
 
 
+
+
+
+typedef struct {
+	const char* name; 	// points into the mmaped JSON. Not a copy
+	i32 name_len; 		// JSON strings are not null terminated
+	i32 ndim; 			// 1 or 2 for the weights of this model
+	u64 shape[2];		
+	const u8* data;		// base + 8 + N + data_offsets[0]
+	size_t nbytes; 		// data_offsets[1] - data_offsets[0]
+} QWEN_TENSOR_DESC;
+
 //	Struct to track the model weight shapes and offsets
 typedef struct{
 	i32 num_tensors;
+	QWEN_TENSOR_DESC* tensors;
 } QWEN_MODEL_METADATA;
+
 
 
 /*
@@ -295,9 +310,8 @@ typedef struct{
  * -	const u8* base: address to the beginning of the safetensors file
  * -	size_t size: number of bytes in that file
  * -	QWEN_MODEL_METADATA* metadata: pointer to the struct which stores the tensor metadata.
+ * -	QWEN_ARENA* scratch: allowing for dynamic allocation within the function that outlasts the scope of its stack frame
  */
-[[nodiscard]]
-QWEN_STATUS qwen_safetensors_read_metadata(const u8* base, size_t size, QWEN_MODEL_METADATA* metadata);
 
 
 

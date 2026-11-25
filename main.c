@@ -12,6 +12,9 @@ static constexpr char MODEL_SAFETENSOR_PATH[] = "src/assets/model.safetensors";
 #define JSMN_STATIC
 #include "jsmn.h"
 
+[[nodiscard]]
+QWEN_STATUS qwen_safetensors_read_metadata(const u8* base, size_t size, QWEN_MODEL_METADATA* metadata, QWEN_ARENA* scratch);
+
 
 
 int main(int argc, char* argv[]){
@@ -39,7 +42,7 @@ int main(int argc, char* argv[]){
 
 	//	loading the memory arena 
 	QWEN_ARENA arena; 
-	status = qwen_arena_init(&arena, 3072*MiB); //	3 * 1024 * 1024 * 1024 bytes
+	status = qwen_arena_init(&arena, 2*GiB); //	2 * 1024 * 1024 * 1024 bytes
 
 	/*
 	*	loadin the safetensors file
@@ -53,14 +56,8 @@ int main(int argc, char* argv[]){
 
 	//	reading the safetensors JSON metadata: extracting a set of tensor offsets into the safetensor data buffer.
 	QWEN_MODEL_METADATA* metadata = nullptr;
-
-
-
-
-
-
-	// status = qwen_safetensors_read_metadata(safetensor_data, file_size, metadata);
-	// if(status != QWEN_OK)	QWEN_FAIL(status, "%s JSON header parsing failed", MODEL_SAFETENSOR_PATH);
+	status = qwen_safetensors_read_metadata(safetensor_data, file_size, metadata, &arena);
+	if(status != QWEN_OK)	QWEN_FAIL(status, "%s JSON header parsing failed", MODEL_SAFETENSOR_PATH);
 
 
 
@@ -132,7 +129,7 @@ static inline char* tok_type(const jsmntok_t* t){
 
 
 
-QWEN_STATUS qwen_safetensors_read_metadata(const u8* base, size_t size, QWEN_MODEL_METADATA* metadata){
+QWEN_STATUS qwen_safetensors_read_metadata(const u8* base, size_t size, QWEN_MODEL_METADATA* metadata, QWEN_ARENA* scratch){
 	// size_t offset = 0;
 	if(!base)
 		QWEN_FAIL(QWEN_NULLPTR_ERROR, "path_to_file is NULL");

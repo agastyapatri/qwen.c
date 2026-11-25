@@ -50,15 +50,15 @@ typedef struct {
 	f32* w_gate; 
 	f32* w_up;
 	f32* w_down;
-} qwen_layer ;
+} QWEN_LAYER ;
 
 typedef struct {
 	f32* embed;
 	f32* final_norm;
 	f32* lm_head;
-	qwen_layer hidden_layers[NUM_HIDDEN_LAYERS];
+	QWEN_LAYER hidden_layers[NUM_HIDDEN_LAYERS];
 	QWEN_ARENA* arena;
-} qwen_weights;
+} QWEN_WEIGHTS;
 
 
 
