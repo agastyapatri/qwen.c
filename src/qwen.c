@@ -84,8 +84,6 @@ QWEN_STATUS qwen_model_load(QWEN* model, QWEN_MODEL_METADATA* metadata, QWEN_ARE
 	for(i32 i = 0; i < num_layers; i++){
 		//	Creating the model->layers[i] object for the current layer
 
-
-
 		// FOR EACH HIDDEN LAYER, THERE ARE 12 TENSORS
 		// The tensor table starts with  model.layers.__index__.input_layernorm.weight 
 		char input_layernorm_weight[64]          ;
@@ -106,6 +104,8 @@ QWEN_STATUS qwen_model_load(QWEN* model, QWEN_MODEL_METADATA* metadata, QWEN_ARE
 			//	if the current layer tensor table is found, collect the next 12
 			if(!strcmp(current_tensor_name, input_layernorm_weight)){
 				QWEN_LAYER* current_layer = layers + i;
+				if(j + 11 > num_tensors)
+					QWEN_FAIL(QWEN_BOUNDS_ERROR, "model.safetensors JSON metadata is in an unexpected / broken format");
 
 				/*
 				 *	TEMP STRUCTS TO CALCULATE NUMBER OF FLOATING POINT ELEMENTS LATER VIA QWEN_TENSOR_DESC->NBYTES / sizeof(float32)
@@ -137,7 +137,8 @@ QWEN_STATUS qwen_model_load(QWEN* model, QWEN_MODEL_METADATA* metadata, QWEN_ARE
 				f32* w_down    = nullptr;    
 
 				status  = qwen_arena_alloc_f32(arena, &attn_norm, NUM_BF16(tensor_input_layernorm_weight));
-				if(status != QWEN_OK) QWEN_FAIL(status, "Arena allocation failed during model.safetensor parameter loading");
+				if(status != QWEN_OK) FAIL_RESET(status, "Arena allocation failed during model.safetensor parameter loading");
+
 				for(size_t i = 0; i < NUM_BF16(tensor_input_layernorm_weight); i++){
 					const u16* src =(const u16*)tensor_input_layernorm_weight->data_offset; 
 					attn_norm[i] = bf16_to_f32(*src);
