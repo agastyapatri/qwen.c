@@ -85,7 +85,7 @@ typedef struct QWEN {
 
 
 
-[[nodiscard]] QWEN_STATUS qwen_model_load(QWEN* model, QWEN_MODEL_METADATA* metadata, QWEN_ARENA* arena, const u8* safetensor_data);
+[[nodiscard]] QWEN_STATUS qwen_model_load(QWEN* model, QWEN_MODEL_METADATA* metadata, QWEN_ARENA* arena);
 
 
 
