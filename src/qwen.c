@@ -70,8 +70,13 @@ QWEN_STATUS qwen_model_load(QWEN* model, QWEN_MODEL_METADATA* metadata, QWEN_ARE
 
 	//	allocating for the input embedding weight
 	f32* input_embedding = nullptr; 
-	status = qwen_arena_alloc_f32(arena, &input_embedding, metadata->tensors[0].nbytes/(size_t)sizeof(f32));
+	QWEN_TENSOR_DESC* input_embedding_tensor =  metadata->tensors ;
+	status = qwen_arena_alloc_f32(arena, &input_embedding, NUM_BF16(input_embedding_tensor));
 	if(status != QWEN_OK)	QWEN_FAIL(status, "Arena allocation failed for input embeddings");
+	for(size_t i = 0; i < NUM_BF16(input_embedding_tensor); i++){
+		const u16* src = (const u16*)input_embedding_tensor->data_offset;
+		input_embedding[i] = bf16_to_f32(*src);
+	}
 
 	//model.final_norm is at the end of the model->tensors
 

@@ -63,6 +63,7 @@ int main(int argc, char* argv[]){
 	if(status != QWEN_OK)	QWEN_FAIL(status, "Model load failed");
 	status = qwen_model_load(&model, &metadata, &ARENA, safetensor_data);
 	if(status != QWEN_OK)	QWEN_FAIL(status, "Model load failed");
+	printf("%zu\n", ARENA.offset / MiB);
 
 
 

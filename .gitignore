@@ -9,3 +9,4 @@ cmake/
 *.o 
 *.out
 reference/intermediate_tensors/
+build_release/
