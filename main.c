@@ -52,7 +52,6 @@ int main(int argc, char* argv[]){
 	QWEN_MODEL_METADATA metadata = {.num_tensors = 0, .tensors = nullptr};
 	status = qwen_safetensors_read_metadata(safetensor_data, file_size, &metadata, &ARENA);
 	if(status != QWEN_OK)	QWEN_FAIL(status, "%s JSON header parsing failed", MODEL_SAFETENSOR_PATH);
-	printf("safetensor file size: %zu\n", file_size / MiB);
 
 
 	

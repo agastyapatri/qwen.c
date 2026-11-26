@@ -36,6 +36,7 @@
 
 
 QWEN_STATUS qwen_model_load(QWEN* model, QWEN_MODEL_METADATA* metadata, QWEN_ARENA* arena, const u8* safetensor_data){
+#define NUM_BF16(tensor)	(tensor->nbytes / 2)
 	if(!(model && metadata && metadata->tensors && arena)) QWEN_FAIL(QWEN_NULLPTR_ERROR, "NULL argument(s) provided");
 	// QWEN_STATUS status = qwen_arena_alloc_f32(arena, &out, );
 	/*
@@ -130,67 +131,89 @@ QWEN_STATUS qwen_model_load(QWEN* model, QWEN_MODEL_METADATA* metadata, QWEN_ARE
 				f32* w_up      = nullptr;		
 				f32* w_down    = nullptr;    
 
-				#define NUM_F32(tensor)	(tensor->nbytes / sizeof(f32))
-				status  = qwen_arena_alloc_f32(arena, &attn_norm, NUM_F32(tensor_input_layernorm_weight));
+				status  = qwen_arena_alloc_f32(arena, &attn_norm, NUM_BF16(tensor_input_layernorm_weight));
 				if(status != QWEN_OK) QWEN_FAIL(status, "Arena allocation failed during model.safetensor parameter loading");
-				for(size_t i = 0; i < NUM_F32(tensor_input_layernorm_weight); i++)
-					attn_norm[i] = bf16_to_f32(tensor_input_layernorm_weight->data_offset[i]);
+				for(size_t i = 0; i < NUM_BF16(tensor_input_layernorm_weight); i++){
+					const u16* src =(const u16*)tensor_input_layernorm_weight->data_offset; 
+					attn_norm[i] = bf16_to_f32(*src);
+				} 
 
-				status  = qwen_arena_alloc_f32(arena, &wq, NUM_F32(tensor_q_proj_weight));
+				status  = qwen_arena_alloc_f32(arena, &wq, NUM_BF16(tensor_q_proj_weight));
 				if(status != QWEN_OK) QWEN_FAIL(status, "Arena allocation failed during model.safetensor parameter loading");
-				for(size_t i = 0; i < NUM_F32(tensor_q_proj_weight); i++)
-					attn_norm[i] = bf16_to_f32(tensor_q_proj_weight->data_offset[i]);
+				for(size_t i = 0; i < NUM_BF16(tensor_q_proj_weight); i++){
+					const u16* src = (const u16*)tensor_q_proj_weight->data_offset;
+					wq[i] = bf16_to_f32(*src);
+				}
 
-				status  = qwen_arena_alloc_f32(arena, &bq, NUM_F32(tensor_q_proj_bias));
+				status  = qwen_arena_alloc_f32(arena, &bq, NUM_BF16(tensor_q_proj_bias));
 				if(status != QWEN_OK) QWEN_FAIL(status, "Arena allocation failed during model.safetensor parameter loading");
-				for(size_t i = 0; i < NUM_F32(tensor_q_proj_bias); i++)
-					attn_norm[i] = bf16_to_f32(tensor_q_proj_bias->data_offset[i]);
+				for(size_t i = 0; i < NUM_BF16(tensor_q_proj_bias); i++){
+					const u16* src = (const u16*)tensor_q_proj_bias->data_offset;
+					bq[i] = bf16_to_f32(*src);
+				}
 
-				status  = qwen_arena_alloc_f32(arena, &wk, NUM_F32(tensor_k_proj_weight));
+				status  = qwen_arena_alloc_f32(arena, &wk, NUM_BF16(tensor_k_proj_weight));
 				if(status != QWEN_OK) QWEN_FAIL(status, "Arena allocation failed during model.safetensor parameter loading");
-				for(size_t i = 0; i < NUM_F32(tensor_k_proj_weight); i++)
-					attn_norm[i] = bf16_to_f32(tensor_k_proj_weight->data_offset[i]);
+				for(size_t i = 0; i < NUM_BF16(tensor_k_proj_weight); i++){
+					const u16* src = (const u16*)tensor_k_proj_weight->data_offset;
+					wk[i] = bf16_to_f32(*src);
+				}
 
-				status  = qwen_arena_alloc_f32(arena, &bk, NUM_F32(tensor_k_proj_bias));
+				status  = qwen_arena_alloc_f32(arena, &bk, NUM_BF16(tensor_k_proj_bias));
 				if(status != QWEN_OK) QWEN_FAIL(status, "Arena allocation failed during model.safetensor parameter loading");
-				for(size_t i = 0; i < NUM_F32(tensor_k_proj_bias); i++)
-					attn_norm[i] = bf16_to_f32(tensor_k_proj_bias->data_offset[i]);
+				for(size_t i = 0; i < NUM_BF16(tensor_k_proj_bias); i++){
+					const u16* src = (const u16*)tensor_k_proj_bias->data_offset;
+					bk[i] = bf16_to_f32(*src);
+				}
 
-				status  = qwen_arena_alloc_f32(arena, &wv, NUM_F32(tensor_v_proj_weight));
+				status  = qwen_arena_alloc_f32(arena, &wv, NUM_BF16(tensor_v_proj_weight));
 				if(status != QWEN_OK) QWEN_FAIL(status, "Arena allocation failed during model.safetensor parameter loading");
-				for(size_t i = 0; i < NUM_F32(tensor_v_proj_weight); i++)
-					attn_norm[i] = bf16_to_f32(tensor_v_proj_weight->data_offset[i]);
+				for(size_t i = 0; i < NUM_BF16(tensor_v_proj_weight); i++){
+					const u16* src = (const u16*)tensor_v_proj_weight->data_offset;
+					wv[i] = bf16_to_f32(*src);
+				}
 
-				status  = qwen_arena_alloc_f32(arena, &bv, NUM_F32(tensor_v_proj_bias));
+				status  = qwen_arena_alloc_f32(arena, &bv, NUM_BF16(tensor_v_proj_bias));
 				if(status != QWEN_OK) QWEN_FAIL(status, "Arena allocation failed during model.safetensor parameter loading");
-				for(size_t i = 0; i < NUM_F32(tensor_v_proj_bias); i++)
-					attn_norm[i] = bf16_to_f32(tensor_v_proj_bias->data_offset[i]);
+				for(size_t i = 0; i < NUM_BF16(tensor_v_proj_bias); i++){
+					const u16* src = (const u16*)tensor_v_proj_bias->data_offset;
+					bv[i] = bf16_to_f32(*src);
+				}
 
-				status  = qwen_arena_alloc_f32(arena, &wo, NUM_F32(tensor_o_proj_weight));
+				status  = qwen_arena_alloc_f32(arena, &wo, NUM_BF16(tensor_o_proj_weight));
 				if(status != QWEN_OK) QWEN_FAIL(status, "Arena allocation failed during model.safetensor parameter loading");
-				for(size_t i = 0; i < NUM_F32(tensor_o_proj_weight); i++)
-					attn_norm[i] = bf16_to_f32(tensor_o_proj_weight->data_offset[i]);
+				for(size_t i = 0; i < NUM_BF16(tensor_o_proj_weight); i++){
+					const u16* src = (const u16*)tensor_o_proj_weight->data_offset;
+					wo[i] = bf16_to_f32(*src);
+				}
 
-				status  = qwen_arena_alloc_f32(arena, &ffn_norm, NUM_F32(tensor_postattention_ln_weight));
+				status  = qwen_arena_alloc_f32(arena, &ffn_norm, NUM_BF16(tensor_postattention_ln_weight));
 				if(status != QWEN_OK) QWEN_FAIL(status, "Arena allocation failed during model.safetensor parameter loading");
-				for(size_t i = 0; i < NUM_F32(tensor_postattention_ln_weight); i++)
-					attn_norm[i] = bf16_to_f32(tensor_postattention_ln_weight->data_offset[i]);
+				for(size_t i = 0; i < NUM_BF16(tensor_postattention_ln_weight); i++){
+					const u16* src = (const u16*)tensor_postattention_ln_weight->data_offset;
+					ffn_norm[i] = bf16_to_f32(*src);
+				}
 
-				status  = qwen_arena_alloc_f32(arena, &w_gate, NUM_F32(tensor_gate_proj_weight));
+				status  = qwen_arena_alloc_f32(arena, &w_gate, NUM_BF16(tensor_gate_proj_weight));
 				if(status != QWEN_OK) QWEN_FAIL(status, "Arena allocation failed during model.safetensor parameter loading");
-				for(size_t i = 0; i < NUM_F32(tensor_gate_proj_weight); i++)
-					attn_norm[i] = bf16_to_f32(tensor_gate_proj_weight->data_offset[i]);
+				for(size_t i = 0; i < NUM_BF16(tensor_gate_proj_weight); i++){
+					const u16* src = (const u16*)tensor_gate_proj_weight->data_offset;
+					w_gate[i] = bf16_to_f32(*src);
+				}
 
-				status  = qwen_arena_alloc_f32(arena, &w_up, NUM_F32(tensor_up_proj_weight));
+				status  = qwen_arena_alloc_f32(arena, &w_up, NUM_BF16(tensor_up_proj_weight));
 				if(status != QWEN_OK) QWEN_FAIL(status, "Arena allocation failed during model.safetensor parameter loading");
-				for(size_t i = 0; i < NUM_F32(tensor_up_proj_weight); i++)
-					attn_norm[i] = bf16_to_f32(tensor_up_proj_weight->data_offset[i]);
+				for(size_t i = 0; i < NUM_BF16(tensor_up_proj_weight); i++){
+					const u16* src = (const u16*)tensor_up_proj_weight->data_offset;
+					w_up[i] = bf16_to_f32(*src);
+				}
 
-				status  = qwen_arena_alloc_f32(arena, &w_down, NUM_F32(tensor_down_proj_weight));
+				status  = qwen_arena_alloc_f32(arena, &w_down, NUM_BF16(tensor_down_proj_weight));
 				if(status != QWEN_OK) QWEN_FAIL(status, "Arena allocation failed during model.safetensor parameter loading");
-				for(size_t i = 0; i < NUM_F32(tensor_down_proj_weight); i++)
-					attn_norm[i] = bf16_to_f32(tensor_down_proj_weight->data_offset[i]);
-				#undef NUM_F32
+				for(size_t i = 0; i < NUM_BF16(tensor_down_proj_weight); i++){
+					const u16* src = (const u16*)tensor_down_proj_weight->data_offset;
+					w_down[i] = bf16_to_f32(*src);
+				}
 
 
 				current_layer->attn_norm = attn_norm;	
@@ -211,19 +234,20 @@ QWEN_STATUS qwen_model_load(QWEN* model, QWEN_MODEL_METADATA* metadata, QWEN_ARE
 		}
 	}
 	f32* final_norm = nullptr; 
-	status = qwen_arena_alloc_f32(arena, &final_norm, metadata->tensors[metadata->num_tensors - 1].nbytes/(size_t)sizeof(f32));
+	QWEN_TENSOR_DESC* final_norm_tensor =  metadata->tensors + num_tensors - 1;
+	status = qwen_arena_alloc_f32(arena, &final_norm, NUM_BF16(final_norm_tensor));
 	if(status != QWEN_OK)	QWEN_FAIL(status, "Arena allocation failed for final norm");
+	for(size_t i = 0; i < NUM_BF16(final_norm_tensor); i++){
+		const u16* src = (const u16*)final_norm_tensor->data_offset;
+		final_norm[i] = bf16_to_f32(*src);
+	}
 
 	model->layers     = layers;
 	model->embed      = input_embedding;
 	model->final_norm = final_norm;
 
 
-
-	
-
-
-
 	#undef FAIL_RESET
 	return QWEN_OK;
+#undef NUM_BF16
 }
