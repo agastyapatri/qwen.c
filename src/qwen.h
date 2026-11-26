@@ -34,7 +34,25 @@ static constexpr bool USE_SLIDING_WINDOW  =  false;
 static constexpr char TRANSFORMERS_VERSION[] =  "4.40.1";
 static constexpr i32 MAX_POSITION_EMBEDDINGS =  32768;
 
+
 typedef struct {
+	f32* attn_norm;	// model.layers.idx.input_layernorm.weight
+	f32* wq;		// model.layers.idx.self_attn.q_proj.weight	
+	f32* bq;        // model.layers.idx.self_attn.q_proj.bias					
+	f32* wk;		// model.layers.idx.self_attn.k_proj.weight
+	f32* bk; 		// model.layers.idx.self_attn.k_proj.bias 
+	f32* wv; 		// model.layers.idx.self_attn.v_proj.weight
+	f32* bv; 		// model.layers.idx.self_attn.v_proj.bias 
+	f32* wo; 		// model.layers.idx.self_attn.o_proj.weight
+	f32* ffn_norm;  // model.layers.idx.post_attn_layernorm.weight
+	f32* w_gate;    // model.layers.idx.mlp.gate_proj.weight
+	f32* w_up;		// model.layers.idx.mlp.up_proj.weight
+	f32* w_down;    // model.layers.idx.mlp.down_proj.weight
+} QWEN_LAYER;
+
+typedef struct QWEN {
+	f32* embed                  ; 
+	f32* final_norm             ;
 	f32 attention_dropout       ;
 	i32 bos_token_id            ;
 	i32 eos_token_id            ;
@@ -56,48 +74,8 @@ typedef struct {
 	i32 num_kv_heads            ;
 	bool use_sliding_window     ;
 	i32 max_position_embeddings ;
-} MODEL_CONFIG;
-
-typedef struct {
-	f32* attn_norm; 
-	f32 *wq, *bq; 
-	f32 *wk, *bk; 
-	f32 *wv, *bv; 
-	f32 *ffn_norm;
-	f32 *w_gate, *w_up, *w_down;
-} QWEN_LAYER;
-
-typedef struct QWEN {
-	f32* embed; 
-	f32* final_norm;
-	MODEL_CONFIG* config;
-	QWEN_LAYER* layers;
+	QWEN_LAYER* layers          ;
 } QWEN;
-
-//	Initializes the QWEN_MODEL.config struct with default values from config.json
-static inline void qwen_config_init(MODEL_CONFIG* config){
-	config->attention_dropout       = ATTENTION_DROPOUT;  
-	config->bos_token_id            = BOS_TOKEN_ID;  
-	config->eos_token_id            = EOS_TOKEN_ID;  
-	config->hidden_size             = HIDDEN_SIZE;  
-	config->initializer_range       = INITIALIZER_RANGE;  
-	config->intermediate_size       = INTERMEDIATE_SIZE;  
-	config->max_window_layers       = MAX_WINDOW_LAYERS;  
-	config->num_attention_heads     = NUM_ATTENTION_HEADS;  
-	config->num_hidden_layers       = NUM_HIDDEN_LAYERS;  
-	config->num_key_value_heads     = NUM_KEY_VALUE_HEADS;  
-	config->rms_norm_eps            = RMS_NORM_EPS;  
-	config->rope_theta              = ROPE_THETA;  
-	config->sliding_window          = SLIDING_WINDOW;  
-	config->tie_word_embeddings     = TIE_WORD_EMBEDDINGS;  
-	config->use_cache               = USE_CACHE;  
-	config-> use_mrope              = USE_MROPE;  
-	config->vocab_size              = VOCAB_SIZE;  
-	config->num_query_heads         = NUM_QUERY_HEADS;  
-	config->num_kv_heads            = NUM_KV_HEADS;  
-	config->use_sliding_window      = USE_SLIDING_WINDOW;   
-	config->max_position_embeddings = MAX_POSITION_EMBEDDINGS;  
-}
 
 
 [[nodiscard]] QWEN_STATUS qwen_model_init(QWEN* model);
@@ -107,13 +85,7 @@ static inline void qwen_config_init(MODEL_CONFIG* config){
 
 
 
-[[nodiscard]] QWEN_STATUS qwen_model_load(
-	QWEN* model, 
-	QWEN_MODEL_METADATA* metadata, 
-	QWEN_ARENA* arena, 
-	const u8* safetensor_data,
-	const i32 num_layers
-);
+[[nodiscard]] QWEN_STATUS qwen_model_load(QWEN* model, QWEN_MODEL_METADATA* metadata, QWEN_ARENA* arena, const u8* safetensor_data);
 
 
 

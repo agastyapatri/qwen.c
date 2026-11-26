@@ -14,17 +14,17 @@ This is a from-scratch implementation of `alibaba/qwen2.5-0.5B` inference in C23
 
 
 #   Order of operations 
-1.  Build the supporting infra: 
+1.  Phase 1: Infrastructure
     -   DONE: ~CLI utility for inference parameters~
     -   DONE: ~Custom arena allocator~ 
     -   UNDERWAY: `model.safetensors` reader 
     -   Testing harness against the data collected from pytorch 
 
-2.  `qwen2.5-0.5B` forward pass: 
+2.  Phase 2: `qwen2.5-0.5B` forward pass
     -   Focus on correctness over performance 
     -   Benchmark the performance of the current forward pass to establish baseline.
 
-3.  Improvements: 
+3.  Phase 3: Improvements 
     -   Add KV cache 
     -   Quantization 
     -   Rewrite the slowest kernels in CUDA

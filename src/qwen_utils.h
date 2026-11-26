@@ -30,7 +30,7 @@ typedef double   f64;
 typedef _Float16 f16; 
 
 
-static inline float bf16_to_f32(uint16_t h) {
+static inline f32 bf16_to_f32(uint16_t h) {
     uint32_t bits = (uint32_t)h << 16;
     f32 f; 
 	memcpy(&f, &bits, 4);
