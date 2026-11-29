@@ -480,6 +480,12 @@ QWEN_STATUS   qwen_arena_init(QWEN_ARENA* arena, size_t capacity){
 		QWEN_FAIL(QWEN_SIZE_OVERFLOW_ERROR, "arena capacity %zu overflows when roundign up the page size", capacity);
 	size_t size = (capacity + page - 1) & ~(page - 1); // rounding capacity up to a multiple of the page size (4KB)
 	void* p = mmap(nullptr, size, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+
+	//	beaming huge pages - 2MiB - instead of 4KiB ones.
+	// #ifdef __linux__
+	// 	madvise(p, size, MADV_HUGEPAGE);
+	// #endif
+
 	if(p == MAP_FAILED){
 		i32 err = errno;
 		QWEN_FAIL(QWEN_ALLOC_ERROR, "mmap(%zu) failed: %s", size, strerror(err));

@@ -10,3 +10,5 @@ cmake/
 *.out
 reference/intermediate_tensors/
 build_release/
+*.so
+

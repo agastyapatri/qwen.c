@@ -35,24 +35,45 @@ static constexpr char TRANSFORMERS_VERSION[] =  "4.40.1";
 static constexpr i32 MAX_POSITION_EMBEDDINGS =  32768;
 
 
+
+/*Each hidden layer of qwen2.5-0.5B has a fixed structure
+	-	model.layers.idx.input_layernorm.weight
+	-	model.layers.idx.self_attn.q_proj.weight	
+	-	model.layers.idx.self_attn.q_proj.bias					
+	-	model.layers.idx.self_attn.k_proj.weight
+	-	model.layers.idx.self_attn.k_proj.bias 
+	-	model.layers.idx.self_attn.v_proj.weight
+	-	model.layers.idx.self_attn.v_proj.bias 
+	-	model.layers.idx.self_attn.o_proj.weight
+	-	model.layers.idx.post_attn_layernorm.weight
+	-	model.layers.idx.mlp.gate_proj.weight
+	-	model.layers.idx.mlp.up_proj.weight
+	-	model.layers.idx.mlp.down_proj.weight
+*/
 typedef struct {
-	f32* attn_norm;	// model.layers.idx.input_layernorm.weight
-	f32* wq;		// model.layers.idx.self_attn.q_proj.weight	
-	f32* bq;        // model.layers.idx.self_attn.q_proj.bias					
-	f32* wk;		// model.layers.idx.self_attn.k_proj.weight
-	f32* bk; 		// model.layers.idx.self_attn.k_proj.bias 
-	f32* wv; 		// model.layers.idx.self_attn.v_proj.weight
-	f32* bv; 		// model.layers.idx.self_attn.v_proj.bias 
-	f32* wo; 		// model.layers.idx.self_attn.o_proj.weight
-	f32* ffn_norm;  // model.layers.idx.post_attn_layernorm.weight
-	f32* w_gate;    // model.layers.idx.mlp.gate_proj.weight
-	f32* w_up;		// model.layers.idx.mlp.up_proj.weight
-	f32* w_down;    // model.layers.idx.mlp.down_proj.weight
+	f32* attn_norm;	
+	f32* wq;		
+	f32* bq;        
+	f32* wk;		
+	f32* bk; 		
+	f32* wv; 		
+	f32* bv; 		
+	f32* wo; 		
+	f32* ffn_norm;  
+	f32* w_gate;    
+	f32* w_up;		
+	f32* w_down;    
 } QWEN_LAYER;
 
+/*
+Struct definingg the configuration + layers of the model
+
+qwen 2.5-0.5B has an input embedding transformation, 24 hidden layers, and an output norm transform.
+*/
 typedef struct QWEN {
 	f32* embed                  ; 
 	f32* final_norm             ;
+	QWEN_LAYER* layers          ;
 	f32 attention_dropout       ;
 	i32 bos_token_id            ;
 	i32 eos_token_id            ;
@@ -74,17 +95,30 @@ typedef struct QWEN {
 	i32 num_kv_heads            ;
 	bool use_sliding_window     ;
 	i32 max_position_embeddings ;
-	QWEN_LAYER* layers          ;
 } QWEN;
 
 
+
+/*
+This function initializes QWEN_MODEL config with some defaults from config.json + sets the data buffers to nullptr
+*/
 [[nodiscard]] QWEN_STATUS qwen_model_init(QWEN* model);
 
 
 
 
 
+/*
+Loading the model weights from safetensors into QWEN_MODEL->QWEN_LAYER->f32 buffer.
 
+Important: this function converts bfloat16 (the default datatype in this model.safetensors) to float32
+
+-	QWEN_MODEL* model: pointer to the QWEN_MODEL in which the weights must be stored 
+-	QWEN_MODEL_METADATA* metadata: table of tensor metadata extracted from model.safetensors
+-	QWEN_ARENA* arena: memory arena in which the model weights will be stored
+
+
+*/
 [[nodiscard]] QWEN_STATUS qwen_model_load(QWEN* model, QWEN_MODEL_METADATA* metadata, QWEN_ARENA* arena);
 
 
