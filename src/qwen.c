@@ -95,7 +95,7 @@ QWEN_STATUS qwen_model_load(QWEN* model, QWEN_MODEL_METADATA* metadata, QWEN_ARE
 			const char* current_tensor_name_start = metadata->tensors[j].name;
 			const i32   current_tensor_name_len   = metadata->tensors[j].name_len;
 
-			if(current_tensor_name_len == strlen(input_layernorm_weight) && memcmp(current_tensor_name_start, input_layernorm_weight, current_tensor_name_len)==0){
+			if((size_t)current_tensor_name_len == strlen(input_layernorm_weight) && memcmp(current_tensor_name_start, input_layernorm_weight, current_tensor_name_len)==0){
 				QWEN_LAYER* current_layer = layers + i;
 				if(j + 11 >= num_tensors - 1)
 					FAIL_RESET(QWEN_BOUNDS_ERROR, "model.safetensors JSON metadata is in an unexpected / broken format");
