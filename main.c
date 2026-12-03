@@ -53,17 +53,19 @@ int main(int argc, char* argv[]){
 	status = qwen_safetensors_read_metadata(safetensor_data, file_size, &metadata, &ARENA);
 	if(status != QWEN_OK)	QWEN_FAIL(status, "%s JSON header parsing failed", MODEL_SAFETENSOR_PATH);
 
-
 	
 	/*
 	 *	LOADING THE TENSOR DATA FROM SAFETENSORS INTO struct QWEN
 	 */
 	QWEN model;
 	status = qwen_model_init(&model);
-	if(status != QWEN_OK)	QWEN_FAIL(status, "Model load failed");
+	if(status != QWEN_OK)	QWEN_FAIL(status, "Model init failed");
 	status = qwen_model_load(&model, &metadata, &ARENA);
 	if(status != QWEN_OK)	QWEN_FAIL(status, "Model load failed");
-	printf("%zu\n", ARENA.offset / MiB);
+
+	//	model forward pass?	
+	// const char* prompt1 = "Hello";
+	// const int tokens_1[]    = 9707;
 
 
 

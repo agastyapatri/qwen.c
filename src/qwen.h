@@ -1,9 +1,10 @@
 #ifndef QWEN_SRC_QWEN_H
 #define QWEN_SRC_QWEN_H
 #include <stdbool.h>
-#include <stdio.h>
-#include <cblas.h>
 #include "qwen_utils.h"
+
+#define QWEN_MATH_IMPLEMENTATION
+#include "qwen_math.h"
 
 
 //	QWEN 2.5 0.5B CONFIGURATION: src/config/config.json
@@ -66,9 +67,11 @@ typedef struct {
 } QWEN_LAYER;
 
 /*
-Struct definingg the configuration + layers of the model
+QWEN 2.5-0.5B HAS AN INPUT EMBEDDING TRANSFORMATION, 24 HIDDEN LAYERS, AND AN OUTPUT NORM TRANSFORM.
 
-qwen 2.5-0.5B has an input embedding transformation, 24 hidden layers, and an output norm transform.
+-	f32* embed                  : token embedding lookup table 
+-	f32* final_norm             : final norm layer after the 24 decoder transformer layers
+-	QWEN_LAYER* layers          : array of 24 transformer layers
 */
 typedef struct QWEN {
 	f32* embed                  ; 
@@ -99,12 +102,37 @@ typedef struct QWEN {
 
 
 
+
+
+/*
+Struct defining the intermedate state during the forward pass of a token.
+
+	-	f32* x: Residual stream, holds the token's hidden state across all 24 layers. It is read-only and operated upon
+	-	f32* xb: Scratch for the normalized copy of QWEN_RUN_STATE->x
+	-	f32* q: Current token's query: 
+	-	f32* k:
+	-	f32* v:
+	-	f32* att:
+	-	f32* hb:
+	-	f32* hb2:
+	-	f32* logits:
+*/
+typedef struct {
+    f32* x;      // hidden_size             
+    f32* xb;     // hidden_sizej
+    f32* q;      // hidden_size
+    f32* k;      // num_kv_heads * 64
+    f32* v;      // num_kv_heads * 64
+    f32* att;    // num_attention_heads * max_seq               
+    f32* hb;     // 4864                
+    f32* hb2;    // 4864     
+    f32* logits; // 151936           
+} QWEN_RUN_STATE;
+
 /*
 This function initializes QWEN_MODEL config with some defaults from config.json + sets the data buffers to nullptr
 */
 [[nodiscard]] QWEN_STATUS qwen_model_init(QWEN* model);
-
-
 
 
 
@@ -120,6 +148,14 @@ Important: this function converts bfloat16 (the default datatype in this model.s
 
 */
 [[nodiscard]] QWEN_STATUS qwen_model_load(QWEN* model, QWEN_MODEL_METADATA* metadata, QWEN_ARENA* arena);
+
+
+
+/*
+Qwen 2.5-0.5B forward pass 
+*/
+// [[nodiscard]] QWEN_STATUS qwen_model_forward(QWEN* model, const int* tokens);
+
 
 
 
