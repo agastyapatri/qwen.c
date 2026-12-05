@@ -151,12 +151,23 @@ Important: this function converts bfloat16 (the default datatype in this model.s
 
 
 
-/*
-Qwen 2.5-0.5B forward pass 
-*/
-// [[nodiscard]] QWEN_STATUS qwen_model_forward(QWEN* model, const int* tokens);
+/**********************************
+QWEN FORWARD PASS 
+**********************************/
 
 
+
+//	gated logic for the attention sublayer in a decoder block
+[[nodiscard]] QWEN_STATUS qwen_attention_forward();
+
+
+
+//	Feed forward in a decoder block
+[[nodiscard]] QWEN_STATUS qwen_ffn_forward();
+
+
+
+[[nodiscard]] QWEN_STATUS qwen_decoder_forward(QWEN_LAYER* decoder_block, QWEN_RUN_STATE* input);
 
 
 

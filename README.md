@@ -43,3 +43,53 @@ This is a from-scratch implementation of `alibaba/qwen2.5-0.5B` inference in C23
     -   Rewrite the slowest kernels in CUDA
     -   Add batching for multiple requests
 
+
+```text 
+Each decoder block: 
+
+--->[Attention sublayer]---> + --->[MLP Sublayer]----> + -- 
+|___________________________^   |_____________________^
+
+Each Attention Sublayer does the same set of steps: 
+
+
+
+```
+
+
+
+
+
+
+
+
+
+
+
+
+
+##  Things to be done that cannot be forgotten
+1.  Right now, `gemm` is used for both matmul and matvecmul. Eventually, `gemv` will need to be added for decode. 
+2.  
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+

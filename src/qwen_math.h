@@ -37,14 +37,19 @@ TODOS (3/12/26):
 
 
 
-
-
-
-
 */
 #pragma once
 #include "qwen_utils.h"
 #include "cblas.h"
+#include <math.h>
+#include <stdatomic.h>
+
+#define constf32 const f32* restrict
+#define QWEN_TRANS CblasTrans
+#define QWEN_NO_TRANS CblasNoTrans
+
+
+
 
 //	generating random 32 bit floats with xorshift64
 static inline f32 randf32(u64 *restrict seed) {
@@ -56,13 +61,31 @@ static inline f32 randf32(u64 *restrict seed) {
 	return (x >> 40) * 0x1.0p-24f;
 }
 
+//	elementwise multiplication of two vectors
+static inline void hadamard(const f32* restrict x, const f32* restrict y, f32* restrict out, const size_t n){
+	for(size_t i = 0; i < n; i++)
+		out[i] = x[i] * y[i];
+}
+
+
 /*
  *	ROOT MEAN SQUARED NORM OF A SINGLE VECTOR
  *
  *	x_i = ((x_i) / sqrtf(1/vec_dim * summation(x_j*x_j) + epsilon)) * w_i
  */
-void rmsnorm(const f32 *restrict x, const f32 *restrict w, f32 *restrict out,
-			 f32 epsilon, size_t vec_dim);
+static inline void rmsnorm(const f32 *restrict x, const f32 *restrict w, f32 *restrict out,
+			 f32 epsilon, size_t vec_dim){
+	f32 norm = 0;
+	for (size_t i = 0; i < vec_dim; i++)
+		norm += x[i] * x[i];
+	norm /= vec_dim;
+	norm += epsilon;
+	norm = sqrtf(norm);
+	norm = 1.0f / norm;
+	for (size_t i = 0; i < vec_dim; i++)
+		out[i] = w[i] * (norm * x[i]);
+}
+
 
 /*
  *	TOKEN-EMBEDDING LOOKUP FUNCTION: TOKEN_IDS (1, seq_len) -> TOKEN_EMBEDDINGS (seq_len, HIDDEN_SIZE)
@@ -113,6 +136,112 @@ void gemm(
 	f32* restrict C, const i32 ldc, 
 	const f32* restrict bias
 );
+
+
+/*
+A single decoder block looks something like: 
+
+--->[Attention sublayer]---> + --->[FFN Sublayer]----> + -- 
+|___________________________^   |_____________________^
+
+Each Attention Sublayer does the same set of steps. Consider "x" to be the input stream. 
+x is read only WITHIN the attention and ffn sublayers. x is modified after each sublayer with a residual add. 
+
+x = x + ATTENTION_SUBLAYER(x)
+x = x + FFN_SUBLAYER(x)
+
+
+----ATTENTION_SUBLAYER BEGINS----
+1.	RMSNorm on the input, h = rmsnorm(x). Every subsequent calculation within the attention sublayer is going to happen on h
+2.	Q, K, V projections: q = gemm(x, wq_transpose), k = gemm(x, wk_transpose), v = gemm(x, wv_transpose)
+3.	Rotary Position Embeddings: rope(q), rope(k)
+4.	write k and v to the KV cache 
+5.	calculate scores per query head 
+6.	h = softmax(h) over the sequence length: every row must add up to 1.0 in this stage of h 
+7.	weighted sum of values: h = h + v from the KV cache 
+8.	concatenate the 14 heads 
+9.	calculate the output projections: o = gemm(h, wo_transpose)
+----ATTENTION SUBLAYER ENDS----- 
+
+	Residual addition: x = h + x
+
+----FFN SUBLAYER BEGINS----
+1.	h = rmsnorm(x)
+2. 	g = gemm(h, w_gate_transpose), u = gemm(h, w_up_transpose)
+3.	a = SiLU(g) x u
+4.	down = gemm(a, w_down_transpose)
+----FFN SUBLAYER ENDS----
+
+	Residual addition: x = h + x
+
+OUTPUT OF DECODER BLOCK := x
+
+*/
+
+
+
+
+/*
+THE SIGMOID LINEAR UNIT ACTIVATION. 
+
+this function operates in-place
+
+f32* restrict x: the input that is modified
+size_t n       : the length of the vector
+*/
+void silu(f32* x, const size_t n);
+
+
+
+/*
+ROTARY POSITIONAL EMBEDDIGS; APPLIED ON THE QUERY AND KEY MATRICES FOR A SEQUENCE OF TOKENS. 
+
+This function is called after the q, k, v projections are calculated. 
+
+Consider the query projection: q = [seq_len, 896] => [seq_len, 14 * 64] -> 896 = num_heads * q_head_dim 
+
+The 64 dim query head is split into 32 pairs, with each pair being treated like a 2D point. 
+In pair i, the piont at position m is rotated by an angle = pow(ROPE_THETA, -i/32) = pow(1e6, -i/32)
+for two pairs i, i+1: 
+	-> the difference in the amount of rotation is pow(1e6, -(i+1)/32) - pow(1e6, -i/32) 
+	-> factoring, the difference becomes: pow(1e6, -(i+1)/32)*(1 - pow(1e6, 1/32))
+
+
+Attention scores are dot products of q and k. RoPE rotates q and k by angles proportional to their positions. Since a dot product depends on the angle between the vectors, the score ends up depending on how apart the tokens are, not on where they sit. That gives the model relative positional information on top of the content information of the positions.
+
+1.	Split the 896 query floats into 14 x 64 sections. View only.
+
+q = [q0, q1 ....... q63, q64.......q127, ...., q831......q895]
+     ^head_0             ^head1                ^head13
+
+2.	Inside one head, form 32 pairs. Pair the float q_i with q_i+32 for all i.
+	Pairs look like: (q0, q32), (q1, q33), (q2, q34) ..... (q31, q63)
+
+3.	Rotate each pair by its own angle. For a token at position I:
+
+	omega_i = 1e6^(-2i/64)
+	angle = I * omega_i
+
+	q[i] = q[i]*cos(angle) - q[i + 32]*sin(angle)
+	q[i+32] = q[i]*sin(angle) + q[i + 32]*cos(angle)
+	
+
+
+
+*/
+
+
+
+/*
+Rotating a single vector by pairs
+
+*/
+void rope(f32* vec, const size_t vec_dim, const size_t n_heads,const f32 theta, const i32 pos);
+
+
+
+
+
 
 
 

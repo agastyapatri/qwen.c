@@ -1,20 +1,6 @@
 #include "qwen_math.h"
 #include "cblas.h"
-#include <math.h>
 
-
-void rmsnorm(const f32 *restrict x, const f32 *restrict w, f32 *restrict out,
-			 f32 epsilon, size_t vec_dim) {
-	f32 norm = 0;
-	for (size_t i = 0; i < vec_dim; i++)
-		norm += x[i] * x[i];
-	norm /= vec_dim;
-	norm += epsilon;
-	norm = sqrtf(norm);
-	norm = 1.0f / norm;
-	for (size_t i = 0; i < vec_dim; i++)
-		out[i] = w[i] * (norm * x[i]);
-}
 
 void embed_tokens(const f32* restrict tok_emb, const i32* restrict tokens, f32* restrict out, const size_t seq_len, const size_t emb_dim){
 	for(size_t i = 0; i < seq_len; i++){
@@ -53,4 +39,48 @@ void gemm(
 		B, ldb, 
 		beta, C, ldc);
 }
+
+
+
+
+
+void silu(f32* x, const size_t n){
+	for(size_t i = 0 ; i < n; i++)
+		x[i] = x[i] / (1 + expf(-x[i]));
+}
+
+
+
+
+void rope(f32* vec, const size_t vec_dim, const size_t n_heads,const f32 theta, const i32 pos){
+	const size_t head_size = vec_dim / n_heads;
+	const size_t n_pairs   = head_size / 2;
+	const f64 exponent = -2.0 / head_size;
+	for(size_t i = 0; i < n_heads; i++){
+		for(size_t j = 0; j < n_pairs; j++){
+			f64 omega = pos * pow(theta, j*exponent);
+			f32 cos_omega = cos(omega);
+			f32 sin_omega = sin(omega);
+			f32 x = *(vec + i*head_size + j);
+			f32 y = *(vec + i*head_size + j + n_pairs);
+			*(vec + i*head_size + j)      = x * cos_omega - y * sin_omega;  
+			*(vec + i*head_size + j + n_pairs) = x * sin_omega + y * cos_omega;
+		}
+	}
+}
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 
