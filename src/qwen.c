@@ -210,4 +210,18 @@ QWEN_STATUS qwen_model_load(QWEN* model, QWEN_MODEL_METADATA* metadata, QWEN_ARE
 	return QWEN_OK;
 }
 
+
+
+
+// [[nodiscard]] QWEN_STATUS qwen_model_forward(const QWEN* restrict model, const i32* restrict token_ids, f32* restrict out);
+
+
+
+
+
+
+
+
+
+
 #undef NUM_BF16

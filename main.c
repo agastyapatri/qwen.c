@@ -1,3 +1,6 @@
+/*
+Main target for the qwen.c project. 
+*/
 #include "qwen.h"
 #include <stddef.h>
 #include <stdlib.h>
@@ -34,50 +37,6 @@ int main(int argc, char* argv[]){
 
 
 	//	loading the memory arena 
-	QWEN_ARENA ARENA; 
-	status = qwen_arena_init(&ARENA, 2*GiB); //	2 * 1024 * 1024 * 1024 bytes
-	if(status != QWEN_OK) QWEN_FAIL(status, "Metadata arena initialization failed");
-
-	/*
-	*	loadin the safetensors file
-	*	extracting the JSON metadata from the header
-	*	closing the safetensors file
-	*/
-	const u8* safetensor_data = nullptr;
-	size_t file_size = 0;
-	status = qwen_safetensors_open(MODEL_SAFETENSOR_PATH, &safetensor_data, &file_size);
-	if(status != QWEN_OK)	QWEN_FAIL(status, "%s opening failed", MODEL_SAFETENSOR_PATH);
-
-	//	reading the safetensors JSON metadata: extracting a set of tensor offsets into the safetensor data buffer.
-	QWEN_MODEL_METADATA metadata = {.num_tensors = 0, .tensors = nullptr};
-	status = qwen_safetensors_read_metadata(safetensor_data, file_size, &metadata, &ARENA);
-	if(status != QWEN_OK)	QWEN_FAIL(status, "%s JSON header parsing failed", MODEL_SAFETENSOR_PATH);
-
-	
-	/*
-	 *	LOADING THE TENSOR DATA FROM SAFETENSORS INTO struct QWEN
-	 */
-	QWEN model;
-	status = qwen_model_init(&model);
-	if(status != QWEN_OK)	QWEN_FAIL(status, "Model init failed");
-	status = qwen_model_load(&model, &metadata, &ARENA);
-	if(status != QWEN_OK)	QWEN_FAIL(status, "Model load failed");
-
-	//	model forward pass?	
-	// const char* prompt1 = "Hello";
-	// const int tokens_1[]    = 9707;
-
-
-
-
-
-
-
-	// RELEASING ALL MMAPED MEMORY BACK TO THE OS 
-	status = qwen_safetensors_close(safetensor_data, file_size);
-	if(status != QWEN_OK)	QWEN_FAIL(status, "%s closing failed", MODEL_SAFETENSOR_PATH);
-	status = qwen_arena_destroy(&ARENA);
-	return EXIT_SUCCESS;
 }
 
 

@@ -44,14 +44,6 @@ void gemm(
 
 
 
-void silu(f32* x, const size_t n){
-	for(size_t i = 0 ; i < n; i++)
-		x[i] = x[i] / (1 + expf(-x[i]));
-}
-
-
-
-
 void rope(f32* vec, const size_t vec_dim, const size_t n_heads,const f32 theta, const i32 pos){
 	const size_t head_size = vec_dim / n_heads;
 	const size_t n_pairs   = head_size / 2;

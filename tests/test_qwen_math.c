@@ -10,8 +10,8 @@ static constexpr size_t ARENA_SIZE = 5 * MiB;
 // static constexpr size_t PROMPT_MAX_LEN = 128;
 u64 RAND_SEED = 100;
 static constexpr size_t VEC_DIM = 896;
-static constexpr size_t K_DIM = 128; 
-static constexpr size_t V_DIM = 128; 
+// static constexpr size_t K_DIM = 128; 
+// static constexpr size_t V_DIM = 128; 
 
 /*
 The workflow should be: 
@@ -79,17 +79,6 @@ int main(){
 	for(size_t i = 0; i < seq_len; i++){
 		rmsnorm((X + i*VEC_DIM), w_norm, (H + i*VEC_DIM), RMS_NORM_EPS, VEC_DIM);
 	}
-
-	f32* vec = vf32_ones(&arena, VEC_DIM);
-	f32* out = vf32_ones(&arena, VEC_DIM); 
-	rope(vec, VEC_DIM, NUM_ATTENTION_HEADS,ROPE_THETA, 1);
-	for(size_t i = 0; i < VEC_DIM; i++)
-		printf("%f ", vec[i]);
-
-
-
-
-
 
 
 

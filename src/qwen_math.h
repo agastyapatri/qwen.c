@@ -25,26 +25,28 @@ rmsnorm(state.x, layer[i]->attn_norm, state.xb, RMS_NORM_EPS, HIDDEN_SIZE);
 
 
 TODOS (3/12/26):
--	Matrix-vector and matrix-matrix products with bias: y = W.X + b
--	LM head is gemv against the tied embedding table, with no bias
--	Residual Add: x = x + y
--	SiLU and SwiGLU
--	RoPE 
+-	DONE: ~Matrix-vector and matrix-matrix products with bias: y = W.X + b~
+-	DONE:SiLU 
+-	SwiGLU
+-	DONE: RoPE 
 -	Softmax
 -	Scaled Dot Product Attention per head
 -	argmax 
 -	sampling
+-	LM head is gemv against the tied embedding table, with no bias
+-	Residual Add: x = x + y
 
 
 
 */
 #pragma once
+#include "qwen.h"
 #include "qwen_utils.h"
 #include "cblas.h"
+#include <float.h>
 #include <math.h>
 #include <stdatomic.h>
 
-#define constf32 const f32* restrict
 #define QWEN_TRANS CblasTrans
 #define QWEN_NO_TRANS CblasNoTrans
 
@@ -189,7 +191,25 @@ this function operates in-place
 f32* restrict x: the input that is modified
 size_t n       : the length of the vector
 */
-void silu(f32* x, const size_t n);
+static inline void silu(f32* x, const size_t n){
+	for(size_t i = 0 ; i < n; i++)
+		x[i] = x[i] / (1 + expf(-x[i]));
+}
+
+
+
+/*
+SWISH GATED LINEAR UNIT ACTIVATION
+
+this function operates in-place
+
+f32* restrict x: the input that is modified
+f32* restrict w_gate:  gate projection weight
+f32* restrict w_up:    up projection weight
+f32* restrict w_down:  down projection weight
+size_t n       : the length of the vector
+*/
+void swiglu(const f32* restrict w_gate, const f32* restrict w_up, const f32* restrict w_down, const size_t n); 
 
 
 
@@ -233,13 +253,33 @@ q = [q0, q1 ....... q63, q64.......q127, ...., q831......q895]
 
 
 /*
-Rotating a single vector by pairs
+Inplace RoPE on a single vector
+
 
 */
 void rope(f32* vec, const size_t vec_dim, const size_t n_heads,const f32 theta, const i32 pos);
 
 
 
+
+/*
+Softmax transformation of a single vector
+*/
+static inline void softmax(f32* x, const size_t n){
+	f32 denom = 0; 
+	f32 max = -FLT_MAX;
+	for(size_t i = 0; i < n; i++){
+		if(max < x[i])
+			max = x[i];
+	}
+	for(size_t i = 0; i < n; i++){
+		x[i] =expf(x[i] - max); 
+		denom += x[i];
+	}
+	denom = 1.0f / denom;
+	for(size_t i = 0; i < n; i++)
+		x[i] = x[i] * denom;
+}
 
 
 

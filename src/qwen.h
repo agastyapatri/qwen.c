@@ -1,5 +1,4 @@
-#ifndef QWEN_SRC_QWEN_H
-#define QWEN_SRC_QWEN_H
+#pragma once
 #include <stdbool.h>
 #include "qwen_utils.h"
 
@@ -107,27 +106,28 @@ typedef struct QWEN {
 /*
 Struct defining the intermedate state during the forward pass of a token.
 
-	-	f32* x: Residual stream, holds the token's hidden state across all 24 layers. It is read-only and operated upon
-	-	f32* xb: Scratch for the normalized copy of QWEN_RUN_STATE->x
-	-	f32* q: Current token's query: 
-	-	f32* k:
-	-	f32* v:
-	-	f32* att:
-	-	f32* hb:
-	-	f32* hb2:
-	-	f32* logits:
+	-	f32* x: Read only residual stream: [sequence_len, 896]
+	-	f32* h:	Scratch copy of the residual stream to be operated upon: [seq_len, 896]
+	-	f32* q: query projections: [seq_len, 896]
+	-	f32* k: key projection: [seq_len, 128]
+	-	f32* v: value projection: [seq_len, 128]
+	-	f32* att: attention scores
+	-	f32* hb:  [seq_len, 4864]
+	-	f32* hb2: [seq_len, 4864]
+	-	f32* logits: [1, 151936]
 */
 typedef struct {
-    f32* x;      // hidden_size             
-    f32* xb;     // hidden_sizej
-    f32* q;      // hidden_size
-    f32* k;      // num_kv_heads * 64
-    f32* v;      // num_kv_heads * 64
-    f32* att;    // num_attention_heads * max_seq               
-    f32* hb;     // 4864                
-    f32* hb2;    // 4864     
-    f32* logits; // 151936           
+    f32* x;      
+    f32* x_norm;     
+    f32* q;      
+    f32* k;      
+    f32* v;      
+    f32* att_scores;    
+    f32* mlp_gate;     
+    f32* mlp_up;    
+    f32* logits; 
 } QWEN_RUN_STATE;
+
 
 /*
 This function initializes QWEN_MODEL config with some defaults from config.json + sets the data buffers to nullptr
@@ -151,23 +151,16 @@ Important: this function converts bfloat16 (the default datatype in this model.s
 
 
 
-/**********************************
-QWEN FORWARD PASS 
-**********************************/
 
+/*
+QWEN FORWARD PASS
 
-
-//	gated logic for the attention sublayer in a decoder block
-[[nodiscard]] QWEN_STATUS qwen_attention_forward();
-
-
-
-//	Feed forward in a decoder block
-[[nodiscard]] QWEN_STATUS qwen_ffn_forward();
-
-
-
-[[nodiscard]] QWEN_STATUS qwen_decoder_forward(QWEN_LAYER* decoder_block, QWEN_RUN_STATE* input);
+-	QWEN* model: the initialized model, with loaded weights 
+-	i32* token_ids: the input sequence 
+-	f32* out: output logits
+*/
+// [[nodiscard]] QWEN_STATUS qwen_model_forward(const QWEN* restrict model, const i32* restrict token_ids, f32* restrict out, QWEN_ARENA* arena);
+//
 
 
 
@@ -179,4 +172,3 @@ QWEN FORWARD PASS
 
 
 
-#endif

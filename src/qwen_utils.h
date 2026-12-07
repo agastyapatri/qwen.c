@@ -6,8 +6,7 @@
  *		-	metadata loading
  *		.....other misc operations
  */ 
-#ifndef QWEN_UTILS_H
-#define QWEN_UTILS_H
+#pragma once
 #include <stdarg.h> 
 #include <stdbool.h> 
 #include <stddef.h>
@@ -313,4 +312,3 @@ QWEN_STATUS qwen_safetensors_read_metadata(const u8* base, size_t size, QWEN_MOD
 
 
 
-#endif		// QWEN_UTILS_H
