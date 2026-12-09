@@ -1,11 +1,13 @@
 #include <stdio.h> 
 #include <stdlib.h>
 #include "qwen.h"
+#include "qwen_math.h"
 #include "qwen_utils.h"
 static constexpr char MODEL_SAFETENSOR_PATH[] = "src/assets/model.safetensors";
 
-[[nodiscard]] QWEN_STATUS qwen_model_forward(const QWEN* restrict model, QWEN_RUN_STATE* restrict run_state, const i32* restrict token_ids, const i32 seq_len, QWEN_ARENA* arena);
 
+
+[[nodiscard]] QWEN_STATUS qwen_model_forward(const QWEN* restrict model, QWEN_RUN_STATE* restrict run_state, const i32* restrict token_ids, const i32 seq_len, QWEN_ARENA* arena);
 
 int main(){
 	QWEN_ARENA ARENA; 
@@ -50,33 +52,13 @@ int main(){
 	INITIALIZING THE MODEL RUN STATE. 
 	QWEN_RUN_STATE holds the intermediate matrices that need to be accessed during the inference process. 
 	*/
-
 	QWEN_RUN_STATE run_state = {}; 
-	status = qwen_arena_alloc_f32(&ARENA, &(run_state.x), seq_len * HIDDEN_SIZE);	      //	allocating the model residual
-	if(status != QWEN_OK)	QWEN_FAIL(status, "token embedding vector allocation failed");
-	status = qwen_arena_alloc_f32(&ARENA, &(run_state.x_norm), seq_len * HIDDEN_SIZE);	  //	allocating the run state scratch buffer
-	if(status != QWEN_OK)	QWEN_FAIL(status, "scratch buffer allocation failed");
-	status = qwen_arena_alloc_f32(&ARENA, &(run_state.q), seq_len * HIDDEN_SIZE);
-	if(status != QWEN_OK)	QWEN_FAIL(status, "scratch buffer allocation failed");
-	status = qwen_arena_alloc_f32(&ARENA, &(run_state.k), seq_len * emb_dim);
-	if(status != QWEN_OK)	QWEN_FAIL(status, "scratch buffer allocation failed");
-	status = qwen_arena_alloc_f32(&ARENA, &(run_state.v), seq_len * emb_dim);
-	if(status != QWEN_OK)	QWEN_FAIL(status, "scratch buffer allocation failed");
-	status = qwen_arena_alloc_f32(&ARENA, &(run_state.att_scores), seq_len * emb_dim);
-	if(status != QWEN_OK)	QWEN_FAIL(status, "scratch buffer allocation failed");
-	status = qwen_arena_alloc_f32(&ARENA, &(run_state.mlp_gate), seq_len * emb_dim);
-	if(status != QWEN_OK)	QWEN_FAIL(status, "scratch buffer allocation failed");
-	status = qwen_arena_alloc_f32(&ARENA, &(run_state.mlp_up), seq_len * emb_dim);
-	if(status != QWEN_OK)	QWEN_FAIL(status, "scratch buffer allocation failed");
-	status = qwen_arena_alloc_f32(&ARENA, &(run_state.logits), seq_len * emb_dim);
-	if(status != QWEN_OK)	QWEN_FAIL(status, "scratch buffer allocation failed");
-	//
-	//
-	//
-	//
-	//
-	// status = qwen_model_forward(&model, tokens_1, 1, logits, &ARENA);
-	// if(status != QWEN_OK)	QWEN_FAIL(status, "qwen_model_forward failed");
+	status = qwen_runstate_alloc(&run_state, &ARENA, 1, HIDDEN_SIZE, NUM_KV_HEADS, NUM_ATTENTION_HEADS, INTERMEDIATE_SIZE, VOCAB_SIZE, 64);
+	if(status != QWEN_OK)	QWEN_FAIL(status, "QWEN_RUN_STATE ALLOCATION FAILED");
+
+	status = qwen_model_forward(&model, &run_state, tokens_1, seq_len, &ARENA);
+	if(status != QWEN_OK)	QWEN_FAIL(status, "qwen_model_forward() failed");
+
 
 
 
@@ -106,12 +88,10 @@ int main(){
 	const i32 num_attention_heads = model->num_attention_heads;
 	const i32 num_kv_heads = model->num_kv_heads;
 
-	/*
-	1.	Build the qwen run state: DONE
-	2.	Get the token embeddings of the token_id: DONE
-	3.	for each decoder block: 
-			h = rmsnorm
-	*/
+
+	//	EMBEDDINGS 
+	embed_tokens(tok_emb, token_ids, run_state->x, seq_len, emb_dim);
+	
 
 	//	decoder block forward pass 
 	for(i32 i = 0; i < num_decoder_blocks; i++){
@@ -133,8 +113,7 @@ int main(){
 			-	SwiGLU(run_state.x_norm)
 		axpy(run_state.x, run_state.x_norm)
 		*/
-
-
+		QWEN_LAYER layer = model->layers[i];
 
 
 		break;

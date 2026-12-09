@@ -40,7 +40,6 @@ TODOS (3/12/26):
 
 */
 #pragma once
-#include "qwen.h"
 #include "qwen_utils.h"
 #include "cblas.h"
 #include <float.h>
@@ -75,8 +74,7 @@ static inline void hadamard(const f32* restrict x, const f32* restrict y, f32* r
  *
  *	x_i = ((x_i) / sqrtf(1/vec_dim * summation(x_j*x_j) + epsilon)) * w_i
  */
-static inline void rmsnorm(const f32 *restrict x, const f32 *restrict w, f32 *restrict out,
-			 f32 epsilon, size_t vec_dim){
+static inline void _rmsnorm(const f32 *restrict x, const f32 *restrict w, f32 *restrict out, f32 epsilon, size_t vec_dim){
 	f32 norm = 0;
 	for (size_t i = 0; i < vec_dim; i++)
 		norm += x[i] * x[i];
@@ -87,6 +85,8 @@ static inline void rmsnorm(const f32 *restrict x, const f32 *restrict w, f32 *re
 	for (size_t i = 0; i < vec_dim; i++)
 		out[i] = w[i] * (norm * x[i]);
 }
+
+void rmsnorm(const f32 *restrict x, const i32 seq_len, const f32 *restrict w, f32 *restrict out, f32 epsilon, size_t vec_dim);
 
 
 /*
@@ -138,6 +138,25 @@ void gemm(
 	f32* restrict C, const i32 ldc, 
 	const f32* restrict bias
 );
+
+
+
+/*
+Residual Add kernel for qwen2.5-0.5B; wraps the cblas_axpy function.
+
+This function calculates y = x + y;
+
+-	n: number of elements to be added 
+-	x: input buf 1 
+-	y: output buf / input buf 2
+
+The vectors are assumed to be contiguous, the strides for both vectors are set to 1.
+*/
+void axpy(const size_t n, const f32* restrict x, f32* restrict y);
+
+
+
+
 
 
 /*

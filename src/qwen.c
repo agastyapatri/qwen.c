@@ -213,8 +213,41 @@ QWEN_STATUS qwen_model_load(QWEN* model, QWEN_MODEL_METADATA* metadata, QWEN_ARE
 
 
 
-// [[nodiscard]] QWEN_STATUS qwen_model_forward(const QWEN* restrict model, const i32* restrict token_ids, f32* restrict out);
+[[nodiscard]] QWEN_STATUS qwen_runstate_alloc(
+	QWEN_RUN_STATE* run_state, 
+	QWEN_ARENA* arena, 
+	const size_t seq_len, 
+	const i32 emb_dim, 
+	const i32 num_kv_heads, 
+	const i32 num_attention_heads,
+	const i32 mlp_intermediate_size,
+	const i32 vocab_size,
+	const i32 head_dim
+){
+	const i32 kv_dim = num_kv_heads * head_dim;
+	
+	QWEN_STATUS status = qwen_arena_alloc_f32(arena, &(run_state->x), seq_len * emb_dim);  //	allocating the model residual
+	if(status != QWEN_OK)	QWEN_FAIL(status, "run_state->x allocation failed");
+	status = qwen_arena_alloc_f32(arena, &(run_state->x_norm), seq_len * emb_dim);	       //	allocating the run state scratch buffer
+	if(status != QWEN_OK)	QWEN_FAIL(status, "run_state->x_norm allocation failed");
+	status = qwen_arena_alloc_f32(arena, &(run_state->q), seq_len * emb_dim);
+	if(status != QWEN_OK)	QWEN_FAIL(status, "run_state->q allocation failed");
+	status = qwen_arena_alloc_f32(arena, &(run_state->k), seq_len * kv_dim);
+	if(status != QWEN_OK)	QWEN_FAIL(status, "run_state->k allocation failed");
+	status = qwen_arena_alloc_f32(arena, &(run_state->v), seq_len *  kv_dim);
+	if(status != QWEN_OK)	QWEN_FAIL(status, "run_state->v allocation failed");
+	status = qwen_arena_alloc_f32(arena, &(run_state->att_scores), num_attention_heads * seq_len * seq_len);
+	if(status != QWEN_OK)	QWEN_FAIL(status, "run_state->att_scores allocation failed");
+	status = qwen_arena_alloc_f32(arena, &(run_state->mlp_gate), seq_len * mlp_intermediate_size);
+	if(status != QWEN_OK)	QWEN_FAIL(status, "run_state->mlp_gate allocation failed");
+	status = qwen_arena_alloc_f32(arena, &(run_state->mlp_up), seq_len * mlp_intermediate_size);
+	if(status != QWEN_OK)	QWEN_FAIL(status, "run_state->mlp_up allocation failed");
+	status = qwen_arena_alloc_f32(arena, &(run_state->logits), vocab_size);
+	if(status != QWEN_OK)	QWEN_FAIL(status, "run_state->logits allocation failed");
 
+
+	return QWEN_OK;
+}
 
 
 

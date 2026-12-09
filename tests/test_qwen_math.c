@@ -76,16 +76,6 @@ int main(){
 	embed_tokens(emb_table, tokens, X, seq_len, HIDDEN_SIZE); // tokens converted to vector embeddings: [5, 896]
 	memcpy(H, X, seq_len * VEC_DIM * sizeof(f32)); // scratch buffer is populated; H = X
 	//	1.	H = RMSNORM(X)
-	for(size_t i = 0; i < seq_len; i++){
-		rmsnorm((X + i*VEC_DIM), w_norm, (H + i*VEC_DIM), RMS_NORM_EPS, VEC_DIM);
-	}
-
-
-
-
-
-
-
 
 
 

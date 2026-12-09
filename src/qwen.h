@@ -130,6 +130,13 @@ typedef struct {
 
 
 /*
+Allocating memory for and initializing a QWEN_RUN_STATE object
+*/
+[[nodiscard]] QWEN_STATUS qwen_runstate_alloc(QWEN_RUN_STATE* run_state, QWEN_ARENA* arena, const size_t seq_len, const i32 emb_dim, const i32 num_kv_heads, const i32 num_attention_heads,const i32 mlp_intermediate_size,const i32 vocab_size,const i32 head_dim);
+
+
+
+/*
 This function initializes QWEN_MODEL config with some defaults from config.json + sets the data buffers to nullptr
 */
 [[nodiscard]] QWEN_STATUS qwen_model_init(QWEN* model);
@@ -163,6 +170,19 @@ QWEN FORWARD PASS
 //
 
 
+
+
+
+
+
+/********************************************
+MATH - BASED ON THE KERNELS IN QWEN_MATH.H
+********************************************/
+
+
+/*
+This function is usually called as the first step in the attention or MLP sublayers. 
+*/
 
 
 

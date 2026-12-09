@@ -42,6 +42,9 @@ void gemm(
 
 
 
+void axpy(const size_t n, const f32* restrict x, f32* restrict y){
+	cblas_saxpy(n, 1.0f, x, 1, y, 1);
+}
 
 
 void rope(f32* vec, const size_t vec_dim, const size_t n_heads,const f32 theta, const i32 pos){
@@ -63,16 +66,8 @@ void rope(f32* vec, const size_t vec_dim, const size_t n_heads,const f32 theta, 
 
 
 
-
-
-
-
-
-
-
-
-
-
-
-
-
+void rmsnorm(const f32 *restrict x, const i32 seq_len, const f32 *restrict w, f32 *restrict out, f32 epsilon, size_t vec_dim){
+	for(i32 i = 0; i < seq_len; i++){
+		_rmsnorm((x + i * vec_dim), w, (out + i * vec_dim), epsilon, vec_dim);
+	}
+} 
