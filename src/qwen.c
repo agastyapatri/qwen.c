@@ -224,8 +224,9 @@ QWEN_STATUS qwen_model_load(QWEN* model, QWEN_MODEL_METADATA* metadata, QWEN_ARE
 	const i32 vocab_size,
 	const i32 head_dim
 ){
+
 	const i32 kv_dim = num_kv_heads * head_dim;
-	
+	run_state->kv_dim = kv_dim;
 	QWEN_STATUS status = qwen_arena_alloc_f32(arena, &(run_state->x), seq_len * emb_dim);  //	allocating the model residual
 	if(status != QWEN_OK)	QWEN_FAIL(status, "run_state->x allocation failed");
 	status = qwen_arena_alloc_f32(arena, &(run_state->x_norm), seq_len * emb_dim);	       //	allocating the run state scratch buffer
@@ -236,7 +237,7 @@ QWEN_STATUS qwen_model_load(QWEN* model, QWEN_MODEL_METADATA* metadata, QWEN_ARE
 	if(status != QWEN_OK)	QWEN_FAIL(status, "run_state->k allocation failed");
 	status = qwen_arena_alloc_f32(arena, &(run_state->v), seq_len *  kv_dim);
 	if(status != QWEN_OK)	QWEN_FAIL(status, "run_state->v allocation failed");
-	status = qwen_arena_alloc_f32(arena, &(run_state->att_scores), num_attention_heads * seq_len * seq_len);
+	status = qwen_arena_alloc_f32(arena, &(run_state->attn_scores), num_attention_heads * seq_len * seq_len);
 	if(status != QWEN_OK)	QWEN_FAIL(status, "run_state->att_scores allocation failed");
 	status = qwen_arena_alloc_f32(arena, &(run_state->mlp_gate), seq_len * mlp_intermediate_size);
 	if(status != QWEN_OK)	QWEN_FAIL(status, "run_state->mlp_gate allocation failed");

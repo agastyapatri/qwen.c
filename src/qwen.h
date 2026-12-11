@@ -122,10 +122,11 @@ typedef struct {
     f32* q;      
     f32* k;      
     f32* v;      
-    f32* att_scores;    
+    f32* attn_scores;    
     f32* mlp_gate;     
     f32* mlp_up;    
     f32* logits; 
+	i32 kv_dim;
 } QWEN_RUN_STATE;
 
 

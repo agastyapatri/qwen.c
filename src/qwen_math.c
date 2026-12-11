@@ -47,7 +47,7 @@ void axpy(const size_t n, const f32* restrict x, f32* restrict y){
 }
 
 
-void rope(f32* vec, const size_t vec_dim, const size_t n_heads,const f32 theta, const i32 pos){
+void _rope(f32* vec, const size_t vec_dim, const size_t n_heads,const f32 theta, const i32 pos){
 	const size_t head_size = vec_dim / n_heads;
 	const size_t n_pairs   = head_size / 2;
 	const f64 exponent = -2.0 / head_size;
@@ -63,6 +63,16 @@ void rope(f32* vec, const size_t vec_dim, const size_t n_heads,const f32 theta, 
 		}
 	}
 }
+
+
+void rope(f32* vec, const i32 start_pos, const size_t num_pos, const size_t vec_dim, const size_t n_heads, const f32 theta){
+	for(size_t i = 0; i < num_pos; i++){
+		_rope(vec + i*vec_dim, vec_dim, n_heads, theta, i + start_pos);
+	}
+}
+
+
+
 
 
 

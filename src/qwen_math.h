@@ -276,7 +276,19 @@ Inplace RoPE on a single vector
 
 
 */
-void rope(f32* vec, const size_t vec_dim, const size_t n_heads,const f32 theta, const i32 pos);
+void _rope(f32* vec, const size_t vec_dim, const size_t n_heads,const f32 theta, const i32 pos);
+
+
+
+/*
+Rotating an entire sequence of embeddings 
+-	vec: [num_pos x vec_dim]
+-	num_pos: the sequence length 
+-	vec_dim: embedding dimension
+-	n_heads: num_kv_heads / num_q_heads 
+-	theta: rope_theta
+*/
+void rope(f32* vec, const i32 start_pos, const size_t num_pos, const size_t vec_dim, const size_t n_heads, const f32 theta);
 
 
 
