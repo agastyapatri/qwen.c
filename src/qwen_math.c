@@ -81,3 +81,11 @@ void rmsnorm(const f32 *restrict x, const i32 seq_len, const f32 *restrict w, f3
 		_rmsnorm((x + i * vec_dim), w, (out + i * vec_dim), epsilon, vec_dim);
 	}
 } 
+
+
+
+void attention_scores(const f32* restrict q, const f32* restrict k, const i32 num_query_heads, const i32 num_kv_heads, const i32 head_dim, const i32 pos, f32* restrict attn_scores){
+
+
+
+}

@@ -167,8 +167,7 @@ QWEN FORWARD PASS
 -	i32* token_ids: the input sequence 
 -	f32* out: output logits
 */
-// [[nodiscard]] QWEN_STATUS qwen_model_forward(const QWEN* restrict model, const i32* restrict token_ids, f32* restrict out, QWEN_ARENA* arena);
-//
+[[nodiscard]] QWEN_STATUS qwen_model_forward(const QWEN* restrict model, QWEN_RUN_STATE* restrict run_state, const i32* restrict token_ids, const i32 seq_len, QWEN_ARENA* arena);
 
 
 

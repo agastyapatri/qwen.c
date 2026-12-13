@@ -314,6 +314,39 @@ static inline void softmax(f32* x, const size_t n){
 
 
 
+/*
+Calculating the attention scores of a certain position in a token sequence 
+
+Grouped-query attention is an attention mechanism for transformer models that divides the query heads into groups 
+so each group shares a single set of key and value heads. 
+
+nqh = number of query heads = 14 
+nkh = numbe of k heads = 2 
+p = current position in the token sequence 
+dim_h = dimensionality of each head of the query and key vectors = 64. 
+
+query head (0 - 6) <-> key head (0)
+query head (7 - 13) <-> key head (1)
+
+Remember that all these numbers are simply ways in which the 896-dim q vector and 128-dim k vector are going to be indexed. 
+
+the output of this function is going to be populated in run_state->attn_scores [num_attention_heads, seq_len, seq_len]
+
+
+*/
+void attention_scores(const f32* restrict q, const f32* restrict k, const i32 num_query_heads, const i32 num_kv_heads, const i32 head_dim, const i32 pos, f32* restrict attn_scores);
+
+
+
+
+
+
+
+
+
+
+
+
 
 
 
