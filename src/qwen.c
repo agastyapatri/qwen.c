@@ -1,4 +1,5 @@
 #include "qwen.h" 
+#include "qwen_math.h"
 #include <stddef.h>
 #include <string.h>
 
@@ -237,6 +238,8 @@ QWEN_STATUS qwen_model_load(QWEN* model, QWEN_MODEL_METADATA* metadata, QWEN_ARE
 	if(status != QWEN_OK)	QWEN_FAIL(status, "run_state->k allocation failed");
 	status = qwen_arena_alloc_f32(arena, &(run_state->v), seq_len *  kv_dim);
 	if(status != QWEN_OK)	QWEN_FAIL(status, "run_state->v allocation failed");
+	status = qwen_arena_alloc_f32(arena, &(run_state->o), seq_len *  kv_dim);
+	if(status != QWEN_OK)	QWEN_FAIL(status, "run_state->o allocation failed");
 	status = qwen_arena_alloc_f32(arena, &(run_state->attn_scores), num_attention_heads * seq_len * seq_len);
 	if(status != QWEN_OK)	QWEN_FAIL(status, "run_state->att_scores allocation failed");
 	status = qwen_arena_alloc_f32(arena, &(run_state->mlp_gate), seq_len * mlp_intermediate_size);
@@ -265,6 +268,10 @@ QWEN_STATUS qwen_model_load(QWEN* model, QWEN_MODEL_METADATA* metadata, QWEN_ARE
 	const f32 eps = model->rms_norm_eps;
 	const i32 num_query_heads = model->num_query_heads;
 	const f32 rope_theta = model->rope_theta;
+	const i32 head_dim = 64;
+	const i32 head_ratio  = num_attention_heads / num_kv_heads;
+	const f32 sdpa_scale =  1.0f / sqrtf(head_dim); 
+	// p = current_token_position
 
 	//	EMBEDDINGS 
 	embed_tokens(tok_emb, token_ids, run_state->x, seq_len, emb_dim);
@@ -312,10 +319,17 @@ QWEN_STATUS qwen_model_load(QWEN* model, QWEN_MODEL_METADATA* metadata, QWEN_ARE
 		rope(run_state->k, 0, seq_len, kv_dim, num_kv_heads, rope_theta);
 
 		//	WRITE K and V to the KV CACHE 
+		//	Not done yet; to be tackled in the generation loop
 		
 
 		//	CALCULATE THE ATTENTION SCORES FROM THE KEYS AND VALUES CURRENTLY IN THE KV CAHCE 
+
+
 		/*
+		CALCULATING GQA
+
+
+
 		A query / attention "head" is simply a division of the 896 dim vector into 14 pieces of 64 elements Each
 		There is 1 key/value head for every 7 query heads. The dimension of the head is 64 for all the "heads"
 
@@ -331,34 +345,126 @@ QWEN_STATUS qwen_model_load(QWEN* model, QWEN_MODEL_METADATA* metadata, QWEN_ARE
 		num_kv_heads = 2
 
 		Each of the 14 query heads reads from the KVhead that its group of 64 elements shares: the kv head index for the ith query head is given by floor(i / 7). Query head 0: 0, q head 1: 0, ..... q head 7: 1, etc.
+		for head in query_heads: 
+			find its appropriate KV head 
+			for tokens in the sequence, up to the current token at position p 
+			calculate the attention score
+		*/
+		for(i32 p = 0; p < seq_len; p++){
+			for(i32 h = 0; h < num_attention_heads; h++){
+				i32 g = (i32)(h / head_ratio);
+				f32* row_ptr = run_state->attn_scores + (size_t)h*seq_len*seq_len + (size_t)p*seq_len;
 
-		nh = num_attention_heads = 14 
-		nv = num_kv_heads = 2 
-		d_h = dimension of each head = 64
-		r  = nh / nv = 7 
-		c = 1 / sqrtf(d_h) = 1 / 8 
-		p = current_token_position
-		for(i32 h = 0; h < nh; h++){
-			i32 g = (i32)(hi / r);
-			for(i32 t = 0; t < p; i++){
-				i32 s = 0;
-				for(i32 j = 0; j < d_h; j++){
-					s += q[h*d_h + j] * k[g*d_h + j];
+
+				// the loop below calculates the attention score for the pth token in the sequence, for the hth attention head
+				// run_state->attn_scores[head_idx][p][t] = score of p wrt t;
+				for(i32 t = 0; t <= p; t++){
+					f32 s = sdot(head_dim, run_state->q + p*emb_dim + h*head_dim, run_state->k + t*kv_dim + g*head_dim);
+					s *= sdpa_scale;
+					row_ptr[t] = s;
+					// *(row_ptr + t) = s;
 				}
-				score_h_t = c * s;
+
+				//	calculating the softmax of the scores stored in head h, up to and including the current position 
+				softmax(row_ptr, p+1);
+
+				/*
+				the attention scores are [num_attention_heads x seq_len x seq_len]
+				each row is a vector of shape [seq_len]
+				each weight in this row is a weight for the head h, for the position p, wrt all other positions up to p 
+				
+				v_row is a row of 64 floats depending on which group of the value vector it is a part of.
+				*/
+				f32* o_head = run_state->o + (size_t)p*emb_dim + (size_t)h*head_dim;
+				memset(o_head, 0, head_dim*sizeof(f32));
+
+				for(i32 t = 0; t < p; t++){
+					const f32 w  = row_ptr[t];
+					const f32* v_row = run_state->v + (size_t)t*kv_dim + g*head_dim; 
+					for(i32 j = 0; j < head_dim; j++){
+						o_head[j] += w * v_row[j];
+					}
+				}
 			}
 		}
 
-		
+		//	output projections: gemm(w_o, o)
+		gemm(QWEN_NO_TRANS, QWEN_TRANS, 
+	   		seq_len, emb_dim, emb_dim,
+	   		run_state->o, emb_dim, 
+	   		layer.wo, emb_dim, 
+	   		run_state->x_norm, emb_dim, 
+			nullptr
+		);
 
+		// first residual addition 
+		axpy(seq_len * emb_dim, run_state->x_norm, run_state->x);
 
-
-
-
-
-
-
+		/*
+		SwiGLU MLP SUBLAYER
 		*/
+		rmsnorm(run_state->x, seq_len, layer.ffn_norm, run_state->x_norm, eps, emb_dim);
+
+		/*
+		UP proj: w_up, w_proj   -> [4864, 896]
+		w_down is [896, 4864]
+
+		x_norm is [seq_len, 896]
+
+		the projection is gemm(x_norm, w_transpose)
+
+		M = seq_len 
+		K = emb_dim 
+		N = intermediate_size
+
+		
+		*/
+		gemm(QWEN_NO_TRANS, QWEN_TRANS, 
+	   		seq_len, model->intermediate_size, emb_dim,
+	   		run_state->x_norm, emb_dim, 
+	   		layer.w_gate, emb_dim, 
+	   		run_state->mlp_gate, model->intermediate_size, 
+			nullptr
+		);
+
+		// silu-ing the gate projection row by row 
+		// the gate projection is of the shape [seq_len x intermediate_size]
+		for(i32 t = 0; t < seq_len; t++){
+			silu(run_state->mlp_gate + t*model->intermediate_size, model->intermediate_size);
+		}
+
+
+		gemm(QWEN_NO_TRANS, QWEN_TRANS, 
+	   		seq_len, model->intermediate_size, emb_dim,
+	   		run_state->x_norm, emb_dim, 
+	   		layer.w_up, emb_dim, 
+	   		run_state->mlp_up, model->intermediate_size, 
+			nullptr
+		);
+
+		//	elementwise multiplication of the silu(gate proj) and up proj
+		for(size_t j = 0; j < seq_len * model->intermediate_size; j++){
+			run_state->mlp_gate[j] *= run_state->mlp_up[j];
+		}
+
+		//	
+		gemm(QWEN_NO_TRANS, QWEN_TRANS, 
+	   		seq_len, model->intermediate_size, emb_dim,
+	   		run_state->x_norm, emb_dim, 
+	   		layer.w_down, emb_dim, 
+	   		run_state->mlp_up, model->intermediate_size, 
+			nullptr
+		);
+
+
+
+
+
+
+
+
+
+
 
 
 

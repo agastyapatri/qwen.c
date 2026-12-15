@@ -156,6 +156,12 @@ void axpy(const size_t n, const f32* restrict x, f32* restrict y);
 
 
 
+/*
+Dot product calculation; useful in calculating the attention scores. 
+*/
+f32 sdot(const i32 n, const f32* restrict x, const f32* restrict y);
+
+
 
 
 

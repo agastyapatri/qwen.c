@@ -1,3 +1,10 @@
+/*
+This file contains the interface for qwen.c 
+-	model struct 
+-	weight loading 
+-	forward pass 
+-	
+*/
 #pragma once
 #include <stdbool.h>
 #include "qwen_utils.h"
@@ -122,6 +129,7 @@ typedef struct {
     f32* q;      
     f32* k;      
     f32* v;      
+	f32* o;
     f32* attn_scores;    
     f32* mlp_gate;     
     f32* mlp_up;    

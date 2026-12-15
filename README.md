@@ -9,7 +9,7 @@
      █████                                                
     ▒▒▒▒▒                                                 
 ```
-This is a from-scratch implementation of `alibaba/qwen2.5-0.5B` inference in C23. 
+This is a from-scratch implementation of `alibaba/qwen2.5-0.5B` inference in C23, meant to be an educational projet.  
 
 
 
@@ -27,8 +27,8 @@ This is a from-scratch implementation of `alibaba/qwen2.5-0.5B` inference in C23
         -	LM head is gemv against the tied embedding table, with no bias
         -	Residual Add: x = x + y
         -	SiLU and SwiGLU
-        -	RoPE 
-        -	Softmax
+        -	~RoPE~ 
+        -	~Softmax~
         -	Scaled Dot Product Attention per head
         -	argmax 
         -	sampling
@@ -36,50 +36,28 @@ This is a from-scratch implementation of `alibaba/qwen2.5-0.5B` inference in C23
     -   Focus on correctness over performance 
     -   Benchmark the performance of the current forward pass to establish baseline.
 
-<!-- finish the model forward pass - make sure that the output is correct as compared to the reference tensors collected from pytorch -->
-<!-- for the input "Hello" (token_id 9707) get an output token, which means implementing a sampling strategy -->
-<!-- implement the generation strategy - the project must be restructured to that goal. "Hello" -> model -> "Hello! ...", which means KV cache and other things. -->
-<!-- Optimization. SIMD wherever possible / necessary. Multithreading wherever possible / necessary. Change the weight loading scheme into one where the data is not being copied from the model.safetensors, but being read directly and being operated upon. This will save about (1.8 GiB) of copied memory. -->
-<!-- Quantization. Read about it. -->
 
-3.  Phase 3: Improvements 
-    -   Re-write the weight loading util; do some reading on what `llama.cpp` does.
-    -   Add KV cache 
-    -   Quantization 
-    -   Rewrite the slowest kernels in CUDA
-    -   Add batching for multiple requests
-
-
-```text 
-Each decoder block: 
-
---->[Attention sublayer]---> + --->[MLP Sublayer]----> + -- 
-|___________________________^   |_____________________^
-
-Each Attention Sublayer does the same set of steps: 
-
-
-
-```
-
-
-
-
-
-
-
-
-
-
-
-
-
-##  Things to be done that cannot be forgotten
-1.  Right now, `gemm` is used for both matmul and matvecmul. Eventually, `gemv` will need to be added for decode. 
-2.  
-
-
-
+As of 14th December 2026, here is what is left to be done: 
+1.  **Finish the `f32` forward pass:** 
+    -   Attention, SDPA per head, A Causal Mask, Softmax, Weighted sum of V
+    -   Output Projection `wo`, then residual add 
+    -   MLP-Sublayer
+    -   LM head 
+    -   Compare each layer output to the reference pytorch tensors 
+2.  **Sampling:** 
+    -   `argmax` first 
+    -   temperature, top-p and top-k 
+    -   get one output token for "Hello"
+3.  **Generation Loop:**
+    -   A KV Cache
+    -   Position offset for RoPE 
+    -   Decode loop
+4.  **Optimization:**
+    -   SIMD 
+    -   Multithreading 
+    -   zero copy weights from the `mmap`ed file
+    -   huge page / reducing page faults
+5.  **Quantization**, followed by the C tokenizer and ChatML template
 
 
 

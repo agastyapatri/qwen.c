@@ -46,6 +46,9 @@ void axpy(const size_t n, const f32* restrict x, f32* restrict y){
 	cblas_saxpy(n, 1.0f, x, 1, y, 1);
 }
 
+f32 sdot(const i32 n, const f32* restrict x, const f32* restrict y){
+	return cblas_sdot(n, x, 1, y, 1);
+}
 
 void _rope(f32* vec, const size_t vec_dim, const size_t n_heads,const f32 theta, const i32 pos){
 	const size_t head_size = vec_dim / n_heads;
