@@ -3,6 +3,7 @@ import json
 import torch
 import os
 
+torch.set_default_device("cpu")
 torch.set_default_dtype(torch.float32)
 
 
@@ -32,7 +33,7 @@ if __name__ == "__main__":
         local_model_path,
         local_files_only=True,
         dtype=torch.float32,
-        device_map="cpu",
+        # device_map="cpu",
     )
 
     REFERENCE_PROMPTS = {}
@@ -51,6 +52,7 @@ if __name__ == "__main__":
         print("Executing forward pass and capturing the intermediate tensors....")
         with torch.no_grad():
             outputs = model(**inputs, output_hidden_states=True, return_dict=True)
+            print(outputs.logits.argmax().item())
         hidden_states = [layer.float() for layer in outputs.hidden_states]
         print(f"\nCaptured {len(hidden_states)} intermediate tensor blocks")
         # Save embedding layer

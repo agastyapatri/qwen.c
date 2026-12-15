@@ -238,7 +238,7 @@ QWEN_STATUS qwen_model_load(QWEN* model, QWEN_MODEL_METADATA* metadata, QWEN_ARE
 	if(status != QWEN_OK)	QWEN_FAIL(status, "run_state->k allocation failed");
 	status = qwen_arena_alloc_f32(arena, &(run_state->v), seq_len *  kv_dim);
 	if(status != QWEN_OK)	QWEN_FAIL(status, "run_state->v allocation failed");
-	status = qwen_arena_alloc_f32(arena, &(run_state->o), seq_len *  kv_dim);
+	status = qwen_arena_alloc_f32(arena, &(run_state->o), seq_len *  emb_dim);
 	if(status != QWEN_OK)	QWEN_FAIL(status, "run_state->o allocation failed");
 	status = qwen_arena_alloc_f32(arena, &(run_state->attn_scores), num_attention_heads * seq_len * seq_len);
 	if(status != QWEN_OK)	QWEN_FAIL(status, "run_state->att_scores allocation failed");
@@ -465,7 +465,6 @@ QWEN_STATUS qwen_model_load(QWEN* model, QWEN_MODEL_METADATA* metadata, QWEN_ARE
 
 		//	post MLP residual addtion 
 		axpy(seq_len * emb_dim, run_state->x_norm, run_state->x);
-		// break;
 	}
 
 

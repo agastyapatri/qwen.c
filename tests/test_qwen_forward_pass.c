@@ -91,11 +91,6 @@ int main(){
 	status = qwen_runstate_alloc(&run_state, &ARENA, 1, HIDDEN_SIZE, NUM_KV_HEADS, NUM_ATTENTION_HEADS, INTERMEDIATE_SIZE, VOCAB_SIZE, 64);
 	if(status != QWEN_OK)	QWEN_FAIL(status, "QWEN_RUN_STATE ALLOCATION FAILED");
 
-	printf("\nRUN STATE LOGITS BEFORE FORWARD PASS\n");
-	for(size_t i = 0; i < 100; i++){
-		printf("%.6f ", run_state.logits[i]);
-	}
-	printf("\n\n\n");
 
 	start = clock();
 	status = qwen_model_forward(&model, &run_state, tokens_1, seq_len, &ARENA);
@@ -103,12 +98,12 @@ int main(){
 	end = clock();
 	printf("time taken for model forward pass: %lf\n", (double)(end - start)/CLOCKS_PER_SEC);
 
+	i32 next_token = argmax(run_state.logits, model.vocab_size);
+	printf("%d\n", next_token);
 
-	printf("\nRUN STATE LOGITS AFTER FORWARD PASS\n");
 
-	for(size_t i = 0; i < 100; i++){
-		printf("%.6f ", run_state.logits[i]);
-	}
+
+
 
 
 
