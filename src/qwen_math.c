@@ -87,8 +87,8 @@ void rmsnorm(const f32 *restrict x, const i32 seq_len, const f32 *restrict w, f3
 
 
 
-void attention_scores(const f32* restrict q, const f32* restrict k, const i32 num_query_heads, const i32 num_kv_heads, const i32 head_dim, const i32 pos, f32* restrict attn_scores){
+void gemv(
+	const CBLAS_TRANSPOSE TransA, const i32 M, const i32 N, const f32* restrict A, const i32 lda, const f32* restrict x, f32* restrict out){
+	cblas_sgemv(CblasRowMajor, TransA, M, N, 1.0f, A, lda, x, 1, 0.0f, out, 1);
 
-
-
-}
+} 

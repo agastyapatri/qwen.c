@@ -378,7 +378,7 @@ QWEN_STATUS qwen_model_load(QWEN* model, QWEN_MODEL_METADATA* metadata, QWEN_ARE
 				f32* o_head = run_state->o + (size_t)p*emb_dim + (size_t)h*head_dim;
 				memset(o_head, 0, head_dim*sizeof(f32));
 
-				for(i32 t = 0; t < p; t++){
+				for(i32 t = 0; t <= p; t++){
 					const f32 w  = row_ptr[t];
 					const f32* v_row = run_state->v + (size_t)t*kv_dim + g*head_dim; 
 					for(i32 j = 0; j < head_dim; j++){
@@ -447,29 +447,45 @@ QWEN_STATUS qwen_model_load(QWEN* model, QWEN_MODEL_METADATA* metadata, QWEN_ARE
 			run_state->mlp_gate[j] *= run_state->mlp_up[j];
 		}
 
-		//	
+
+		//	matmul of the down proj weights with the elementwise multiplication
+		//	run_state->mlp_gate = [seq_len x 4864], [M, K]
+		//	w_down = [896 x 4864], [N, K]
+		//	M = seq_len 
+		//	N = 896 
+		//	K = model->intermediate_size
 		gemm(QWEN_NO_TRANS, QWEN_TRANS, 
-	   		seq_len, model->intermediate_size, emb_dim,
+	   		seq_len, emb_dim, model->intermediate_size, 
+	   		run_state->mlp_gate, model->intermediate_size, 
+	   		layer.w_down, model->intermediate_size, 
 	   		run_state->x_norm, emb_dim, 
-	   		layer.w_down, emb_dim, 
-	   		run_state->mlp_up, model->intermediate_size, 
 			nullptr
 		);
 
 
-
-
-
-
-
-
-
-
-
-
-
-		break;
+		//	post MLP residual addtion 
+		axpy(seq_len * emb_dim, run_state->x_norm, run_state->x);
+		// break;
 	}
+
+
+	/*
+	LOGIT CALCULATION 
+	
+	take the final rmsnorm of the residual, then matmul with the transpose of the token embedding table 
+	tok_emb = [151936 x 896]
+	x_norm  = [seq_len x 896]
+	logits  = [1, 151936] = gemm(x_norm_for_last_token, tok_emb_transpose)
+	
+
+
+	*/
+	rmsnorm(run_state->x, seq_len, model->final_norm, run_state->x_norm, eps, emb_dim);
+	gemv(QWEN_NO_TRANS, model->vocab_size, emb_dim, tok_emb, emb_dim,
+		 run_state->x_norm + (size_t)(seq_len-1)*emb_dim, run_state->logits);
+
+
+
 	
 
 

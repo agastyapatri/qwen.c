@@ -9,7 +9,7 @@
      █████                                                
     ▒▒▒▒▒                                                 
 ```
-This is a from-scratch implementation of `alibaba/qwen2.5-0.5B` inference in C23, meant to be an educational projet.  
+This is a from-scratch implementation of `alibaba/qwen2.5-0.5B` inference in C23, meant to be an educational project.  
 
 
 
