@@ -256,8 +256,17 @@ QWEN_STATUS qwen_model_load(QWEN* model, QWEN_MODEL_METADATA* metadata, QWEN_ARE
 #undef NUM_BF16
 
 
+[[nodiscard]] QWEN_STATUS qwen_forward(const QWEN* restrict model, QWEN_RUN_STATE* restrict run_state, const i32* restrict token_ids, const i32 seq_len, QWEN_ARENA* arena){
+	#define DUMP_VECTOR(buffer, nels, path) do{\
+		FILE* f = fopen(path, "wb");\
+		if(!f){\
+			fprintf(stderr, "%s not opened\n", path)\
+			exit(0);\
+		}\
+		size_t written = fwrite(buffer, sizeof(f32), nels, f);\
+		fclose(f);\
+	}while(0)
 
-[[nodiscard]] QWEN_STATUS qwen_model_forward(const QWEN* restrict model, QWEN_RUN_STATE* restrict run_state, const i32* restrict token_ids, const i32 seq_len, QWEN_ARENA* arena){
 	if(!(model && token_ids && run_state && arena))	QWEN_FAIL(QWEN_NULLPTR_ERROR, "Argument(s) are NULL");
 	const size_t emb_dim = model->hidden_size;
 	const f32* tok_emb = model->embed;
@@ -275,7 +284,16 @@ QWEN_STATUS qwen_model_load(QWEN* model, QWEN_MODEL_METADATA* metadata, QWEN_ARE
 
 	//	EMBEDDINGS 
 	embed_tokens(tok_emb, token_ids, run_state->x, seq_len, emb_dim);
+
+	/*
+	DUMPING THE FINAL RESIUDAL AT THE END OF EVERY LAYER.
+	*/
+	#ifdef LAYER_DUMP
+		#pragma message("LAYER_DUMP: reference/intermediate_tensors/output/ being populated...")
+		DUMP_VECTOR(run_state->x, seq_len*emb_dim, "reference/intermediate_tensors/output/prompt1_layer_00_embeddings");
+	#endif // LAYER_DUMP
 	
+
 
 	//	FORWARDING THROUGH THE DECODER STACK
 	for(i32 i = 0; i < num_decoder_blocks; i++){
@@ -443,7 +461,7 @@ QWEN_STATUS qwen_model_load(QWEN* model, QWEN_MODEL_METADATA* metadata, QWEN_ARE
 		);
 
 		//	elementwise multiplication of the silu(gate proj) and up proj
-		for(size_t j = 0; j < seq_len * model->intermediate_size; j++){
+		for(size_t j = 0; j < (size_t)seq_len * model->intermediate_size; j++){
 			run_state->mlp_gate[j] *= run_state->mlp_up[j];
 		}
 
@@ -465,6 +483,19 @@ QWEN_STATUS qwen_model_load(QWEN* model, QWEN_MODEL_METADATA* metadata, QWEN_ARE
 
 		//	post MLP residual addtion 
 		axpy(seq_len * emb_dim, run_state->x_norm, run_state->x);
+
+
+
+		/*
+		DUMPING THE FINAL RESIUDAL AT THE END OF EVERY LAYER.
+		*/
+		#ifdef LAYER_DUMP
+			size_t buf_size = 128;
+			char buf_name[buf_size];
+			char* bufptr = buf_name;
+			snprintf(bufptr, buf_size, "reference/intermediate_tensors/output/prompt1_layer_%02d_output", i+1);
+			DUMP_VECTOR(run_state->x, seq_len * emb_dim, buf_name);
+		#endif // LAYER_DUMP
 	}
 
 
@@ -493,6 +524,7 @@ QWEN_STATUS qwen_model_load(QWEN* model, QWEN_MODEL_METADATA* metadata, QWEN_ARE
 
 
 
+	#undef DUMP_VECTOR
 	return QWEN_OK;
 }
 

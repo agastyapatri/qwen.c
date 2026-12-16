@@ -1,12 +1,12 @@
 CC      := clang
 CSTD    := -std=c23
 WARN    := -Wall -Wextra -Wpedantic
-DEFS    := -DQWEN25=1 -DQWEN_USE_BLAS
+DEFS    := -DQWEN25=1 -DQWEN_USE_BLAS $(DEFINES)  
 INC     := -Isrc -I/usr/include/openblas 
 DEPS    := -MMD -MP
 
 REL_FLAGS := -O3 -march=native -DNDEBUG -flto -fno-plt
-DBG_FLAGS := -g -O0
+DBG_FLAGS := -g -O0 
 
 UNAME := $(shell uname -s)
 ifeq ($(UNAME),Darwin)

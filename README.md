@@ -10,7 +10,7 @@
     ▒▒▒▒▒                                                 
 ```
 This is a from-scratch implementation of `alibaba/qwen2.5-0.5B` inference in C23, meant to be an educational project.  
-
+![A schematic of an arena allocator](/docs/qwen25_05b_forward_pass.svg)
 
 
 #   Order of operations 
