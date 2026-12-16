@@ -25,7 +25,7 @@ int main(int argc, char* argv[]){
 		{.short_name = 's', .long_name = "seed",        .dtype = ARG_INT,  .help = "Random seed, default = 0", .target = &(config.seed)},
 	};
 
-
+	//	validating the CLI arguments
 	constexpr i32 arg_count = (int)sizeof(options)/sizeof(options[0]);
 	QWEN_STATUS status = QWEN_ARGPARSE(argc, argv, options, arg_count);
 	if(status != QWEN_OK){
@@ -34,6 +34,7 @@ int main(int argc, char* argv[]){
 		QWEN_FAIL(QWEN_ARG_FORMAT_ERROR, "qwen CLI error");
 		return EXIT_FAILURE;
 	}
+	printf("%lf\n", config.temperature);
 
 
 	//	loading the memory arena 

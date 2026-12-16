@@ -1,16 +1,21 @@
+#include <time.h> 
 #include <stdio.h> 
 #include <stdlib.h>
 #include "qwen.h"
 #include "qwen_math.h"
 #include "qwen_utils.h"
-#include <time.h> 
 static constexpr char MODEL_SAFETENSOR_PATH[] = "src/assets/model.safetensors";
+
+static inline f64 TIME_ELAPSED(struct timespec end, struct timespec start){
+	return ((end).tv_sec - (start).tv_sec) + ((end).tv_nsec - (start).tv_nsec)*1e-9;
+
+}
 
 
 
 
 int main(){
-	clock_t start, end;
+	struct timespec start, end;
 	QWEN_ARENA ARENA; 
 	QWEN_STATUS status = qwen_arena_init(&ARENA, 2*GiB); //	2 * 1024 * 1024 * 1024 bytes
 	if(status != QWEN_OK) QWEN_FAIL(status, "Metadata arena initialization failed");
@@ -26,12 +31,12 @@ int main(){
 	if(status != QWEN_OK)	QWEN_FAIL(status, "%s opening failed", MODEL_SAFETENSOR_PATH);
 
 	//	reading the safetensors JSON metadata: extracting a set of tensor offsets into the safetensor data buffer.
-	start = clock();
 	QWEN_MODEL_METADATA metadata = {.num_tensors = 0, .tensors = nullptr};
+	clock_gettime(CLOCK_MONOTONIC, &start);
 	status = qwen_safetensors_read_metadata(safetensor_data, file_size, &metadata, &ARENA);
+	clock_gettime(CLOCK_MONOTONIC, &end);
 	if(status != QWEN_OK)	QWEN_FAIL(status, "%s JSON header parsing failed", MODEL_SAFETENSOR_PATH);
-	end = clock();
-	printf("time taken to read metadata: %lf\n", (double)(end - start)/CLOCKS_PER_SEC);
+	printf("time taken to read metadata: %lf\n", TIME_ELAPSED(end, start));
 
 
 
@@ -41,11 +46,11 @@ int main(){
 	QWEN model;
 	status = qwen_model_init(&model);
 	if(status != QWEN_OK)	QWEN_FAIL(status, "Model init failed");
-	start = clock();
+	clock_gettime(CLOCK_MONOTONIC, &start);
 	status = qwen_model_load(&model, &metadata, &ARENA);
+	clock_gettime(CLOCK_MONOTONIC, &end);
 	if(status != QWEN_OK)	QWEN_FAIL(status, "Model load failed");
-	end = clock();
-	printf("time taken to load model: %lf\n", (double)(end - start)/CLOCKS_PER_SEC);
+	printf("time taken to load model: %lf\n", TIME_ELAPSED(end, start));
 
 
 
@@ -78,10 +83,10 @@ int main(){
 	*/
 
 	// model forward pass?	
-	// const i32 tokens_1[]    = {9707};		//	"Hello"
-	// const i32 seq_len       = 1;
-	const i32 tokens_1[] = {9707,11,419,374,264,1273,315,279,2804,16948,45958};
-	const i32 seq_len    = 11;
+	const i32 tokens_1[]    = {9707};		//	"Hello"
+	const i32 seq_len       = 1;
+	// const i32 tokens_1[] = {9707,11,419,374,264,1273,315,279,2804,16948,45958};
+	// const i32 seq_len    = 11;
 
 
 
@@ -94,11 +99,11 @@ int main(){
 	if(status != QWEN_OK)	QWEN_FAIL(status, "QWEN_RUN_STATE ALLOCATION FAILED");
 
 
-	start = clock();
+	clock_gettime(CLOCK_MONOTONIC, &start);
 	status = qwen_forward(&model, &run_state, tokens_1, seq_len, &ARENA);
 	if(status != QWEN_OK)	QWEN_FAIL(status, "qwen_model_forward() failed");
-	end = clock();
-	printf("time taken for model forward pass: %lf\n", (double)(end - start)/CLOCKS_PER_SEC);
+	clock_gettime(CLOCK_MONOTONIC, &end);
+	printf("time taken for model forward pass: %lf\n", TIME_ELAPSED(end, start));
 
 	i32 next_token = argmax(run_state.logits, model.vocab_size);
 	printf("Next token: %d\n", next_token);

@@ -1,20 +1,106 @@
 [
-{
-  "directory": "/home/agastyapatri/Projects/qwen/build",
-  "command": "/usr/bin/cc -DQWEN25=1 -DQWEN_USE_BLAS -I/home/agastyapatri/Projects/qwen/src -I/usr/include/openblas -g -std=c2x -o CMakeFiles/qwen.dir/src/qwen.c.o -c /home/agastyapatri/Projects/qwen/src/qwen.c",
-  "file": "/home/agastyapatri/Projects/qwen/src/qwen.c",
-  "output": "CMakeFiles/qwen.dir/src/qwen.c.o"
-},
-{
-  "directory": "/home/agastyapatri/Projects/qwen/build",
-  "command": "/usr/bin/cc -DQWEN25=1 -DQWEN_USE_BLAS -I/home/agastyapatri/Projects/qwen/src -I/usr/include/openblas -g -std=c2x -o CMakeFiles/qwen.dir/src/qwen_utils.c.o -c /home/agastyapatri/Projects/qwen/src/qwen_utils.c",
-  "file": "/home/agastyapatri/Projects/qwen/src/qwen_utils.c",
-  "output": "CMakeFiles/qwen.dir/src/qwen_utils.c.o"
-},
-{
-  "directory": "/home/agastyapatri/Projects/qwen/build",
-  "command": "/usr/bin/cc  -I/home/agastyapatri/Projects/qwen/src -I/usr/include/openblas -g -std=c2x -o CMakeFiles/main.dir/main.c.o -c /home/agastyapatri/Projects/qwen/main.c",
-  "file": "/home/agastyapatri/Projects/qwen/main.c",
-  "output": "CMakeFiles/main.dir/main.c.o"
-}
+  {
+    "file": "main.c",
+    "arguments": [
+      "/usr/bin/clang",
+      "-std=c23",
+      "-Wall",
+      "-Wextra",
+      "-Wpedantic",
+      "-DQWEN25=1",
+      "-DQWEN_USE_BLAS",
+      "-DTIME",
+      "-D_DEFAULT_SOURCE",
+      "-Isrc",
+      "-I/usr/include/openblas",
+      "-MMD",
+      "-MP",
+      "-g",
+      "-O2",
+      "-c",
+      "main.c",
+      "-o",
+      "build/obj/debug/main.o"
+    ],
+    "directory": "/home/agastyapatri/Projects/qwen",
+    "output": "build/obj/debug/main.o"
+  },
+  {
+    "file": "src/qwen.c",
+    "arguments": [
+      "/usr/bin/clang",
+      "-std=c23",
+      "-Wall",
+      "-Wextra",
+      "-Wpedantic",
+      "-DQWEN25=1",
+      "-DQWEN_USE_BLAS",
+      "-DTIME",
+      "-D_DEFAULT_SOURCE",
+      "-Isrc",
+      "-I/usr/include/openblas",
+      "-MMD",
+      "-MP",
+      "-g",
+      "-O2",
+      "-c",
+      "src/qwen.c",
+      "-o",
+      "build/obj/debug/src/qwen.o"
+    ],
+    "directory": "/home/agastyapatri/Projects/qwen",
+    "output": "build/obj/debug/src/qwen.o"
+  },
+  {
+    "file": "src/qwen_math.c",
+    "arguments": [
+      "/usr/bin/clang",
+      "-std=c23",
+      "-Wall",
+      "-Wextra",
+      "-Wpedantic",
+      "-DQWEN25=1",
+      "-DQWEN_USE_BLAS",
+      "-DTIME",
+      "-D_DEFAULT_SOURCE",
+      "-Isrc",
+      "-I/usr/include/openblas",
+      "-MMD",
+      "-MP",
+      "-g",
+      "-O2",
+      "-c",
+      "src/qwen_math.c",
+      "-o",
+      "build/obj/debug/src/qwen_math.o"
+    ],
+    "directory": "/home/agastyapatri/Projects/qwen",
+    "output": "build/obj/debug/src/qwen_math.o"
+  },
+  {
+    "file": "src/qwen_utils.c",
+    "arguments": [
+      "/usr/bin/clang",
+      "-std=c23",
+      "-Wall",
+      "-Wextra",
+      "-Wpedantic",
+      "-DQWEN25=1",
+      "-DQWEN_USE_BLAS",
+      "-DTIME",
+      "-D_DEFAULT_SOURCE",
+      "-Isrc",
+      "-I/usr/include/openblas",
+      "-MMD",
+      "-MP",
+      "-g",
+      "-O2",
+      "-c",
+      "src/qwen_utils.c",
+      "-o",
+      "build/obj/debug/src/qwen_utils.o"
+    ],
+    "directory": "/home/agastyapatri/Projects/qwen",
+    "output": "build/obj/debug/src/qwen_utils.o"
+  }
 ]

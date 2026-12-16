@@ -1,18 +1,18 @@
 CC      := clang
 CSTD    := -std=c23
 WARN    := -Wall -Wextra -Wpedantic
-DEFS    := -DQWEN25=1 -DQWEN_USE_BLAS $(DEFINES)  
+DEFS    := -DQWEN25=1 -DQWEN_USE_BLAS -DTIME -D_DEFAULT_SOURCE  $(DEFINES)
 INC     := -Isrc -I/usr/include/openblas 
 DEPS    := -MMD -MP
 
 REL_FLAGS := -O3 -march=native -DNDEBUG -flto -fno-plt
-DBG_FLAGS := -g -O0 
+DBG_FLAGS := -g -O2
 
 UNAME := $(shell uname -s)
 ifeq ($(UNAME),Darwin)
   LDLIBS := -framework Accelerate
 else
-  LDLIBS := -lopenblas -lm
+  LDLIBS := -lopenblaso -lm -lpthread
 endif
 
 CFLAGS_REL := $(CSTD) $(WARN) $(DEFS) $(INC) $(DEPS) $(REL_FLAGS)
