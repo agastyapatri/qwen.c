@@ -28,20 +28,54 @@ EVENTUALLY, THIS IS WHAT I WANT FROM THIS FILE:
 
 import torch
 import numpy as np
+from argparse import ArgumentParser
 import os
 
 EMB_DIM: int = 896
-SEQ_LEN: int = 1
 PATH_TO_QWENC_OUTPUTS = "reference/intermediate_tensors"
+
+parser = ArgumentParser()
+parser.add_argument("--seq_len", type=int, default=1)
+
+
+args = parser.parse_args()
+
+
+def MeanAbsErr(ref_tensor: np.ndarray, out_tensor: np.ndarray) -> np.float32:
+    return np.float32(np.mean(np.abs(ref_tensor - out_tensor)))
+
+
+def MaxAbsErr(ref_tensor: np.ndarray, out_tensor: np.ndarray) -> np.float32:
+    return np.float32(np.max(np.abs(ref_tensor - out_tensor)))
+
+
+def NormRelErr(ref_tensor: np.ndarray, out_tensor: np.ndarray) -> np.float32:
+    return np.float32(
+        np.linalg.norm(ref_tensor - out_tensor) / np.linalg.norm(ref_tensor)
+    )
 
 
 if __name__ == "__main__":
     prompt = "hello"
-    for _file in os.listdir(os.path.join(PATH_TO_QWENC_OUTPUTS, "output")):
-        layer_name = "_".join(_file.split("_")[1:])
-        data = np.fromfile(
+    i: int = 0
+    for _file in sorted(os.listdir(os.path.join(PATH_TO_QWENC_OUTPUTS, "output"))):
+        components = _file.split("_")
+        prompt_idx = components[0]
+        layer_name = "_".join(components[1:])
+        prompt_idx = "prompt2"
+
+        qwenc_data = np.fromfile(
             os.path.join(PATH_TO_QWENC_OUTPUTS, "output", _file), dtype=np.float32
         )
-        data = data.reshape((SEQ_LEN, EMB_DIM))
-        print(layer_name, ":\t", data.mean(), data.std(), data.max(), data.min())
-        # break
+        qwenc_data = qwenc_data.reshape((args.seq_len, EMB_DIM))
+        torch_tensor_name = f"{prompt_idx}_{layer_name}.pt"
+        ref_data = (
+            torch.load(
+                os.path.join(PATH_TO_QWENC_OUTPUTS, "hf", torch_tensor_name),
+            )
+            .squeeze(0)
+            .numpy()
+        )
+        print(
+            f"{layer_name} MeanAbsErr: {MeanAbsErr(ref_data, qwenc_data)}, MaxAbsErr: {MaxAbsErr(ref_data, qwenc_data)}, NormRelErr: {NormRelErr(ref_data, qwenc_data)}"
+        )

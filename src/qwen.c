@@ -260,7 +260,7 @@ QWEN_STATUS qwen_model_load(QWEN* model, QWEN_MODEL_METADATA* metadata, QWEN_ARE
 	#define DUMP_VECTOR(buffer, nels, path) do{\
 		FILE* f = fopen(path, "wb");\
 		if(!f){\
-			fprintf(stderr, "%s not opened\n", path)\
+			fprintf(stderr, "%s not opened\n", path);\
 			exit(0);\
 		}\
 		size_t written = fwrite(buffer, sizeof(f32), nels, f);\
@@ -511,6 +511,13 @@ QWEN_STATUS qwen_model_load(QWEN* model, QWEN_MODEL_METADATA* metadata, QWEN_ARE
 
 	*/
 	rmsnorm(run_state->x, seq_len, model->final_norm, run_state->x_norm, eps, emb_dim);
+	#ifdef LAYER_DUMP
+		size_t buf_size = 128;
+		char buf_name[buf_size];
+		char* bufptr = buf_name;
+		snprintf(bufptr, buf_size, "reference/intermediate_tensors/output/prompt1_layer_24_output");
+		DUMP_VECTOR(run_state->x_norm, seq_len * emb_dim, buf_name);
+	#endif // LAYER_DUMP
 	gemv(QWEN_NO_TRANS, model->vocab_size, emb_dim, tok_emb, emb_dim,
 		 run_state->x_norm + (size_t)(seq_len-1)*emb_dim, run_state->logits);
 

@@ -1,1 +1,20 @@
-build/compile_commands.json
+[
+{
+  "directory": "/home/agastyapatri/Projects/qwen/build",
+  "command": "/usr/bin/cc -DQWEN25=1 -DQWEN_USE_BLAS -I/home/agastyapatri/Projects/qwen/src -I/usr/include/openblas -g -std=c2x -o CMakeFiles/qwen.dir/src/qwen.c.o -c /home/agastyapatri/Projects/qwen/src/qwen.c",
+  "file": "/home/agastyapatri/Projects/qwen/src/qwen.c",
+  "output": "CMakeFiles/qwen.dir/src/qwen.c.o"
+},
+{
+  "directory": "/home/agastyapatri/Projects/qwen/build",
+  "command": "/usr/bin/cc -DQWEN25=1 -DQWEN_USE_BLAS -I/home/agastyapatri/Projects/qwen/src -I/usr/include/openblas -g -std=c2x -o CMakeFiles/qwen.dir/src/qwen_utils.c.o -c /home/agastyapatri/Projects/qwen/src/qwen_utils.c",
+  "file": "/home/agastyapatri/Projects/qwen/src/qwen_utils.c",
+  "output": "CMakeFiles/qwen.dir/src/qwen_utils.c.o"
+},
+{
+  "directory": "/home/agastyapatri/Projects/qwen/build",
+  "command": "/usr/bin/cc  -I/home/agastyapatri/Projects/qwen/src -I/usr/include/openblas -g -std=c2x -o CMakeFiles/main.dir/main.c.o -c /home/agastyapatri/Projects/qwen/main.c",
+  "file": "/home/agastyapatri/Projects/qwen/main.c",
+  "output": "CMakeFiles/main.dir/main.c.o"
+}
+]
