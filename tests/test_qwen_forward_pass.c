@@ -80,6 +80,8 @@ int main(){
 	// model forward pass?	
 	const i32 tokens_1[]    = {9707};		//	"Hello"
 	const i32 seq_len       = 1;
+	// const i32 tokens_1[] = {9707,11,419,374,264,1273,315,279,2804,16948,45958};
+	// const i32 seq_len    = 11;
 
 
 
