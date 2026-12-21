@@ -5,7 +5,7 @@ DEFS    := -DQWEN25=1 -DQWEN_USE_BLAS -DTIME -D_DEFAULT_SOURCE  $(DEFINES)
 INC     := -Isrc -I/usr/include/openblas 
 DEPS    := -MMD -MP
 
-REL_FLAGS := -O3 -march=native -DNDEBUG -flto -fno-plt
+REL_FLAGS := -O3 -march=native -DNDEBUG -flto -fno-plt -fno-math-errno -fno-trapping-math -fassociative-math -fno-signed-zeros
 DBG_FLAGS := -g -O2
 
 UNAME := $(shell uname -s)

@@ -13,6 +13,12 @@ This file contains the interface for qwen.c
 #include "qwen_math.h"
 
 
+//	default values for some inference parameters
+static constexpr i32  MAX_TOP_K = 64; 
+static constexpr f32  MAX_TOP_P = 0.99f; 
+static constexpr i32  MAX_TOKENS = 1024; 
+
+
 //	QWEN 2.5 0.5B CONFIGURATION: src/config/config.json
 static constexpr f32 ATTENTION_DROPOUT    =  0.0;
 static constexpr i32 BOS_TOKEN_ID         =  151643;
@@ -109,6 +115,7 @@ typedef struct QWEN {
 
 
 
+typedef struct { f32 prob;i32 idx;} QWEN_PROB_INDEX;
 
 /*
 Struct defining the intermedate state during the forward pass of a token.
@@ -181,22 +188,21 @@ QWEN FORWARD PASS
 
 
 
-
-
-/********************************************
-MATH - BASED ON THE KERNELS IN QWEN_MATH.H
-********************************************/
-
-
 /*
-This function is usually called as the first step in the attention or MLP sublayers. 
+Sampling from the output logits
+
+1.	find the index of the largest logit -> token with the highest probability '
+
+2.	if temp == 0
+	-	return the index. 
+		
+3.	if temp != 0
+	-	scale the logits with 1.0/temp and find the softmax of the logits
+	-	find the softmax of the scaled logits 
+	-	Apply top_k: select the K highest scoring tokens and mask everything else by setting the value = 0
+	-	Apply top_p: walk down the remaining tokens in descending probability order and keep the smallest set whose cumulative probability reaches the value "p". Mask out the remaining
+	-	Renormalize: Recompute softmax again so the probabilities of the remaining pool adds up to 1.0
+	-	Draw one randomly from that final distribution 
+	-	Return that final token
 */
-
-
-
-
-
-
-
-
-
+i32 nucleus_sampling(f32* logits, const size_t vocab_size, const f32 temp, const i32 top_k, const f32 top_p, u64* rand_seed);

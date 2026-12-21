@@ -337,21 +337,12 @@ static inline void softmax(f32* x, const size_t n){
 }
 
 
-static inline i32 argmax(const f32* restrict logits, const i32 vocab_size){
+static inline i32 argmax(const f32* restrict logits, const size_t vocab_size){
 	i32 max_index = 0;
-	for(i32 i = 1; i < vocab_size; i++)
+	for(size_t i = 1; i < vocab_size; i++)
 		if (logits[i] > logits[max_index])	max_index = i;
 	return max_index;
 }
-
-
-
-
-
-
-
-
-
 
 
 

@@ -1,6 +1,7 @@
 #include "qwen.h" 
 #include "qwen_math.h"
 #include <stddef.h>
+#include <stdlib.h>
 #include <string.h>
 
 [[nodiscard]] QWEN_STATUS qwen_model_init(QWEN* model){
@@ -248,6 +249,8 @@ QWEN_STATUS qwen_model_load(QWEN* model, QWEN_MODEL_METADATA* metadata, QWEN_ARE
 	if(status != QWEN_OK)	QWEN_FAIL(status, "run_state->mlp_up allocation failed");
 	status = qwen_arena_alloc_f32(arena, &(run_state->logits), vocab_size);
 	if(status != QWEN_OK)	QWEN_FAIL(status, "run_state->logits allocation failed");
+	// status = qwen_arena_alloc_f32(arena, &(run_state->logits), vocab_size);
+	// if(status != QWEN_OK)	QWEN_FAIL(status, "run_state->logits allocation failed");
 
 
 	return QWEN_OK;
@@ -535,6 +538,85 @@ QWEN_STATUS qwen_model_load(QWEN* model, QWEN_MODEL_METADATA* metadata, QWEN_ARE
 	return QWEN_OK;
 }
 
+static i32 cmp_desc(const void* a, const void* b){
+	return (((const QWEN_PROB_INDEX*)b)->prob > ((const QWEN_PROB_INDEX*)a)->prob) - (((const QWEN_PROB_INDEX*)b)->prob < ((const QWEN_PROB_INDEX*)a)->prob);
+}
+
+i32 nucleus_sampling(f32* logits, const size_t vocab_size, const f32 temp, const i32 top_k, const f32 top_p, u64* rand_seed){
+
+	//	GREEDY: if temp == 0 return the token with the highest probability
+	i32 max_index = 0;
+	for(size_t i = 1; i < vocab_size; i++)
+		if (logits[i] > logits[max_index])	max_index = i;
+	if((temp == 0.0f) || (top_k == 1))	return max_index;
+	i32 topk = ((top_k <= 0) || (top_k > (i32)vocab_size)) ? vocab_size : top_k;
+	if(*rand_seed == 0)
+		*rand_seed = 1;
+
+
+
+	//	LOGITS -> PROBABILITIES
+	//	if the temperature is not 0, find the softmax with temperature
+	f32 denom = 0; 
+	f32 inv_temp = 1.0f / temp;
+	f32 max = logits[max_index];
+	for(size_t i = 0; i < vocab_size; i++){
+		logits[i] = expf((logits[i] - max) * inv_temp) ; 
+		denom += logits[i];
+	}
+	denom = 1.0f / denom;
+	for(size_t i = 0; i < vocab_size; i++)
+		logits[i] = logits[i] * denom;
+
+
+
+	/*
+	TOP_K: the code below sorts the probabilites while keeping track of their indices
+	No other processing will take place, the elements outside top_k will be ignored.
+	*/
+	QWEN_PROB_INDEX buf[vocab_size];
+	for(size_t i = 0; i < vocab_size; i++){
+		buf[i].prob = logits[i];
+		buf[i].idx  = i;
+	}
+	qsort(buf, vocab_size, sizeof(QWEN_PROB_INDEX), cmp_desc);
+
+	f32 s_k = 0.0f;
+	for(i32 i = 0; i < topk; i++){
+		s_k += buf[i].prob;
+	}
+	
+	/*
+	TOP_P: walk the sorted buf array, adding up the probs. The moment it reaches top_p, cut it off.
+	*/
+	f32 s_p = 0.0f;
+	i32 cutoff = topk;
+	for(i32 i = 0; i < topk; i++){
+		s_p += buf[i].prob;
+		if(s_p >= top_p * s_k){
+			cutoff = i + 1;
+			break;
+		} 
+	}
+	f32 u = randf32(rand_seed) * s_p;
+
+
+	/*
+	Walking the buf until the prob > u and returning that index
+	*/
+	s_p = 0.0f;
+	for(i32 i = 0; i < cutoff; i++){
+		s_p += buf[i].prob;
+		if(s_p >= u){
+			return buf[i].idx;
+		} 
+	}
+	
+
+	//	random drawing
+	return buf[cutoff - 1].idx;
+
+}
 
 
 
