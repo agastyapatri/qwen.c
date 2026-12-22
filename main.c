@@ -11,7 +11,11 @@ Main target for the qwen.c project.
 
 
 static constexpr char MODEL_SAFETENSOR_PATH[] = "src/assets/model.safetensors";
-
+//	default values for some inference parameters
+static constexpr i32  MAX_TOP_K = 64; 
+static constexpr f32  MAX_TOP_P = 0.99f; 
+static constexpr i32  MAX_SEQ_LEN = 128; 
+static u64 RAND_SEED = 2*4096; 
 
 
 
@@ -24,6 +28,10 @@ static constexpr char MODEL_SAFETENSOR_PATH[] = "src/assets/model.safetensors";
 	size_t written = fwrite(buffer, sizeof(f32), nels, f);\
 	fclose(f);\
 }while(0)
+
+
+
+
 
 
 
@@ -67,9 +75,6 @@ int main(int argc, char* argv[]){
 	if(status != QWEN_OK)	QWEN_FAIL(status, "%s JSON header parsing failed", MODEL_SAFETENSOR_PATH);
 
 
-	//	TEMPORARY, this has to come from parsing and tokenizing the input text input to the CLI  
-	const i32 tokens_1[]    = {9707};		//	"Hello"
-	const i32 seq_len       = 1;
 
 
 
@@ -84,23 +89,18 @@ int main(int argc, char* argv[]){
 	size_t mark_post_load = qwen_arena_mark(&ARENA);		// mark is the usage of the arena after model loading
 
 	// declaring and allocating the runstate of the model. 
-	QWEN_RUN_STATE run_state = {}; 
-	status = qwen_runstate_alloc(&run_state, &ARENA, seq_len, HIDDEN_SIZE, NUM_KV_HEADS, NUM_ATTENTION_HEADS, INTERMEDIATE_SIZE, VOCAB_SIZE, 64);
-	if(status != QWEN_OK)	QWEN_FAIL(status, "qwen_runstate_alloc() failed");
-	//	running the tokens through the model
-	status = qwen_forward(&model, &run_state, tokens_1, seq_len, &ARENA);
-	if(status != QWEN_OK)	QWEN_FAIL(status, "qwen_model_forward() failed");
+	//	TEMPORARY, this has to come from parsing and tokenizing the input text input to the CLI  
+	i32 tokens[MAX_SEQ_LEN]    = {9707,11,419,374,264,1273,315,279,2804,16948,45958};		//	"Hello"
+	i32 seq_len         = 11;
 
 
+	//	TODO: TURN THIS INTO A PROPER GENERATION LOOP, ADD MAX_SEQUENCE_LEN TO THE MIX
+	status = qwen_generate(&model, tokens, &seq_len, MAX_SEQ_LEN, &RAND_SEED, &ARENA);
+	if(status != QWEN_OK)	QWEN_FAIL(status, "qwen_generate() failed");
+
+	DUMP_VECTOR(tokens, seq_len, "reference/tokens");
 
 
-
-	
-
-	u64 rand_state = 1;
-	i32 next_token = nucleus_sampling(run_state.logits, model.vocab_size, 0.9, 40, 0.9, &rand_state);
-
-	printf("%d\n", next_token);
 
 
 

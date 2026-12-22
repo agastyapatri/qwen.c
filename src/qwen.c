@@ -1,5 +1,6 @@
 #include "qwen.h" 
 #include "qwen_math.h"
+#include "qwen_utils.h"
 #include <stddef.h>
 #include <stdlib.h>
 #include <string.h>
@@ -15,7 +16,7 @@
 	model->max_window_layers       = MAX_WINDOW_LAYERS;  
 	model->num_attention_heads     = NUM_ATTENTION_HEADS;  
 	model->num_hidden_layers       = NUM_HIDDEN_LAYERS;  
-	model->num_key_value_heads     = NUM_KEY_VALUE_HEADS;  
+	model->num_key_value_heads     = NUM_KV_HEADS;  
 	model->rms_norm_eps            = RMS_NORM_EPS;  
 	model->rope_theta              = ROPE_THETA;  
 	model->sliding_window          = SLIDING_WINDOW;  
@@ -218,7 +219,7 @@ QWEN_STATUS qwen_model_load(QWEN* model, QWEN_MODEL_METADATA* metadata, QWEN_ARE
 [[nodiscard]] QWEN_STATUS qwen_runstate_alloc(
 	QWEN_RUN_STATE* run_state, 
 	QWEN_ARENA* arena, 
-	const size_t seq_len, 
+	const size_t max_seq_len, 
 	const i32 emb_dim, 
 	const i32 num_kv_heads, 
 	const i32 num_attention_heads,
@@ -226,33 +227,29 @@ QWEN_STATUS qwen_model_load(QWEN* model, QWEN_MODEL_METADATA* metadata, QWEN_ARE
 	const i32 vocab_size,
 	const i32 head_dim
 ){
-
 	const i32 kv_dim = num_kv_heads * head_dim;
 	run_state->kv_dim = kv_dim;
-	QWEN_STATUS status = qwen_arena_alloc_f32(arena, &(run_state->x), seq_len * emb_dim);  //	allocating the model residual
+	run_state->max_seq_len = max_seq_len;
+	QWEN_STATUS status = qwen_arena_alloc_f32(arena, &(run_state->x), max_seq_len * emb_dim);  //	allocating the model residual
 	if(status != QWEN_OK)	QWEN_FAIL(status, "run_state->x allocation failed");
-	status = qwen_arena_alloc_f32(arena, &(run_state->x_norm), seq_len * emb_dim);	       //	allocating the run state scratch buffer
+	status = qwen_arena_alloc_f32(arena, &(run_state->x_norm), max_seq_len * emb_dim);	       //	allocating the run state scratch buffer
 	if(status != QWEN_OK)	QWEN_FAIL(status, "run_state->x_norm allocation failed");
-	status = qwen_arena_alloc_f32(arena, &(run_state->q), seq_len * emb_dim);
+	status = qwen_arena_alloc_f32(arena, &(run_state->q), max_seq_len * emb_dim);
 	if(status != QWEN_OK)	QWEN_FAIL(status, "run_state->q allocation failed");
-	status = qwen_arena_alloc_f32(arena, &(run_state->k), seq_len * kv_dim);
+	status = qwen_arena_alloc_f32(arena, &(run_state->k), max_seq_len * kv_dim);
 	if(status != QWEN_OK)	QWEN_FAIL(status, "run_state->k allocation failed");
-	status = qwen_arena_alloc_f32(arena, &(run_state->v), seq_len *  kv_dim);
+	status = qwen_arena_alloc_f32(arena, &(run_state->v), max_seq_len *  kv_dim);
 	if(status != QWEN_OK)	QWEN_FAIL(status, "run_state->v allocation failed");
-	status = qwen_arena_alloc_f32(arena, &(run_state->o), seq_len *  emb_dim);
+	status = qwen_arena_alloc_f32(arena, &(run_state->o), max_seq_len *  emb_dim);
 	if(status != QWEN_OK)	QWEN_FAIL(status, "run_state->o allocation failed");
-	status = qwen_arena_alloc_f32(arena, &(run_state->attn_scores), num_attention_heads * seq_len * seq_len);
+	status = qwen_arena_alloc_f32(arena, &(run_state->attn_scores), num_attention_heads * max_seq_len);
 	if(status != QWEN_OK)	QWEN_FAIL(status, "run_state->att_scores allocation failed");
-	status = qwen_arena_alloc_f32(arena, &(run_state->mlp_gate), seq_len * mlp_intermediate_size);
+	status = qwen_arena_alloc_f32(arena, &(run_state->mlp_gate), max_seq_len * mlp_intermediate_size);
 	if(status != QWEN_OK)	QWEN_FAIL(status, "run_state->mlp_gate allocation failed");
-	status = qwen_arena_alloc_f32(arena, &(run_state->mlp_up), seq_len * mlp_intermediate_size);
+	status = qwen_arena_alloc_f32(arena, &(run_state->mlp_up), max_seq_len * mlp_intermediate_size);
 	if(status != QWEN_OK)	QWEN_FAIL(status, "run_state->mlp_up allocation failed");
 	status = qwen_arena_alloc_f32(arena, &(run_state->logits), vocab_size);
 	if(status != QWEN_OK)	QWEN_FAIL(status, "run_state->logits allocation failed");
-	// status = qwen_arena_alloc_f32(arena, &(run_state->logits), vocab_size);
-	// if(status != QWEN_OK)	QWEN_FAIL(status, "run_state->logits allocation failed");
-
-
 	return QWEN_OK;
 }
 
@@ -271,6 +268,7 @@ QWEN_STATUS qwen_model_load(QWEN* model, QWEN_MODEL_METADATA* metadata, QWEN_ARE
 	}while(0)
 
 	if(!(model && token_ids && run_state && arena))	QWEN_FAIL(QWEN_NULLPTR_ERROR, "Argument(s) are NULL");
+	if(seq_len < 1 || seq_len > run_state->max_seq_len)	QWEN_FAIL(QWEN_BOUNDS_ERROR, "seq_len %d is outside [1, %d]", seq_len, run_state->max_seq_len);
 	const size_t emb_dim = model->hidden_size;
 	const f32* tok_emb = model->embed;
 	const i32 num_decoder_blocks = model->num_hidden_layers;
@@ -374,11 +372,11 @@ QWEN_STATUS qwen_model_load(QWEN* model, QWEN_MODEL_METADATA* metadata, QWEN_ARE
 		for(i32 p = 0; p < seq_len; p++){
 			for(i32 h = 0; h < num_attention_heads; h++){
 				i32 g = (i32)(h / head_ratio);
-				f32* row_ptr = run_state->attn_scores + (size_t)h*seq_len*seq_len + (size_t)p*seq_len;
+				f32* row_ptr = run_state->attn_scores + (size_t)h*run_state->max_seq_len;
 
-
-				// the loop below calculates the attention score for the pth token in the sequence, for the hth attention head
-				// run_state->attn_scores[head_idx][p][t] = score of p wrt t;
+				/*
+				Calculating the attention scores.
+				*/
 				for(i32 t = 0; t <= p; t++){
 					f32 s = sdot(head_dim, run_state->q + p*emb_dim + h*head_dim, run_state->k + t*kv_dim + g*head_dim);
 					s *= sdpa_scale;
@@ -539,7 +537,7 @@ QWEN_STATUS qwen_model_load(QWEN* model, QWEN_MODEL_METADATA* metadata, QWEN_ARE
 }
 
 static i32 cmp_desc(const void* a, const void* b){
-	return (((const QWEN_PROB_INDEX*)b)->prob > ((const QWEN_PROB_INDEX*)a)->prob) - (((const QWEN_PROB_INDEX*)b)->prob < ((const QWEN_PROB_INDEX*)a)->prob);
+	return (((const QWEN_LOGITS*)b)->prob > ((const QWEN_LOGITS*)a)->prob) - (((const QWEN_LOGITS*)b)->prob < ((const QWEN_LOGITS*)a)->prob);
 }
 
 i32 nucleus_sampling(f32* logits, const size_t vocab_size, const f32 temp, const i32 top_k, const f32 top_p, u64* rand_seed){
@@ -574,12 +572,12 @@ i32 nucleus_sampling(f32* logits, const size_t vocab_size, const f32 temp, const
 	TOP_K: the code below sorts the probabilites while keeping track of their indices
 	No other processing will take place, the elements outside top_k will be ignored.
 	*/
-	QWEN_PROB_INDEX buf[vocab_size];
+	QWEN_LOGITS buf[vocab_size];
 	for(size_t i = 0; i < vocab_size; i++){
 		buf[i].prob = logits[i];
 		buf[i].idx  = i;
 	}
-	qsort(buf, vocab_size, sizeof(QWEN_PROB_INDEX), cmp_desc);
+	qsort(buf, vocab_size, sizeof(QWEN_LOGITS), cmp_desc);
 
 	f32 s_k = 0.0f;
 	for(i32 i = 0; i < topk; i++){
@@ -621,3 +619,26 @@ i32 nucleus_sampling(f32* logits, const size_t vocab_size, const f32 temp, const
 
 
 
+[[nodiscard]] QWEN_STATUS qwen_generate(QWEN* model, i32* token_ids, i32* seq_len, i32 max_seq_len, u64* rand_seed, QWEN_ARENA* arena){
+	//	allocating the run state
+	QWEN_RUN_STATE run_state = {};
+	size_t mark_pre_runstate = qwen_arena_mark(arena);		// mark is the usage of the arena after model loading
+	QWEN_STATUS status = qwen_runstate_alloc(&run_state, arena, max_seq_len, HIDDEN_SIZE, NUM_KV_HEADS, NUM_ATTENTION_HEADS, INTERMEDIATE_SIZE, VOCAB_SIZE, 64);
+	if(status != QWEN_OK){
+		qwen_arena_reset_to(arena, mark_pre_runstate);
+		QWEN_FAIL(status, "qwen_runstate_alloc() failed");
+	} 
+
+	i32 next_token = 0;
+	while(*seq_len < max_seq_len){
+		status = qwen_forward(model, &run_state, token_ids, *seq_len, arena);
+		if(status != QWEN_OK){
+			qwen_arena_reset_to(arena, mark_pre_runstate);
+			QWEN_FAIL(status, "qwen_model_forward() failed");
+		} 
+		next_token = nucleus_sampling(run_state.logits, model->vocab_size, 0.9, 40, 0.9, rand_seed);
+		if(next_token == model->eos_token_id)	break;
+		token_ids[(*seq_len)++] = next_token;
+	}
+	return QWEN_OK;
+}

@@ -13,10 +13,6 @@ This file contains the interface for qwen.c
 #include "qwen_math.h"
 
 
-//	default values for some inference parameters
-static constexpr i32  MAX_TOP_K = 64; 
-static constexpr f32  MAX_TOP_P = 0.99f; 
-static constexpr i32  MAX_TOKENS = 1024; 
 
 
 //	QWEN 2.5 0.5B CONFIGURATION: src/config/config.json
@@ -31,7 +27,6 @@ static constexpr i32 MAX_WINDOW_LAYERS    =  24;
 static constexpr char MODEL_TYPE[]        =  "qwen2";
 static constexpr i32 NUM_ATTENTION_HEADS  =  14;
 static constexpr i32 NUM_HIDDEN_LAYERS    =  24;
-static constexpr i32 NUM_KEY_VALUE_HEADS  =  2;
 static constexpr f64 RMS_NORM_EPS         =  1e-06;
 static constexpr f32 ROPE_THETA           =  1000000.0;
 static constexpr f32 SLIDING_WINDOW       =  32768;
@@ -115,7 +110,7 @@ typedef struct QWEN {
 
 
 
-typedef struct { f32 prob;i32 idx;} QWEN_PROB_INDEX;
+typedef struct { f32 prob;i32 idx;} QWEN_LOGITS;
 
 /*
 Struct defining the intermedate state during the forward pass of a token.
@@ -142,13 +137,14 @@ typedef struct {
     f32* mlp_up;    
     f32* logits; 
 	i32 kv_dim;
+	i32 max_seq_len;
 } QWEN_RUN_STATE;
 
 
 /*
 Allocating memory for and initializing a QWEN_RUN_STATE object
 */
-[[nodiscard]] QWEN_STATUS qwen_runstate_alloc(QWEN_RUN_STATE* run_state, QWEN_ARENA* arena, const size_t seq_len, const i32 emb_dim, const i32 num_kv_heads, const i32 num_attention_heads,const i32 mlp_intermediate_size,const i32 vocab_size,const i32 head_dim);
+[[nodiscard]] QWEN_STATUS qwen_runstate_alloc(QWEN_RUN_STATE* run_state, QWEN_ARENA* arena, const size_t max_seq_len, const i32 emb_dim, const i32 num_kv_heads, const i32 num_attention_heads,const i32 mlp_intermediate_size,const i32 vocab_size,const i32 head_dim);
 
 
 
@@ -206,3 +202,7 @@ Sampling from the output logits
 	-	Return that final token
 */
 i32 nucleus_sampling(f32* logits, const size_t vocab_size, const f32 temp, const i32 top_k, const f32 top_p, u64* rand_seed);
+
+
+
+[[nodiscard]] QWEN_STATUS qwen_generate(QWEN* model, i32* token_ids, i32* seq_len, i32 max_seq_len, u64* rand_seed, QWEN_ARENA* arena);
