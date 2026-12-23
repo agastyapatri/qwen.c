@@ -619,7 +619,7 @@ i32 nucleus_sampling(f32* logits, const size_t vocab_size, const f32 temp, const
 
 
 
-[[nodiscard]] QWEN_STATUS qwen_generate(QWEN* model, i32* token_ids, i32* seq_len, i32 max_seq_len, u64* rand_seed, QWEN_ARENA* arena){
+[[nodiscard]] QWEN_STATUS qwen_generate(QWEN* model, i32* token_ids, i32* seq_len, f32 temp, i32 top_k, f32 top_p, i32 max_seq_len, u64* rand_seed, QWEN_ARENA* arena){
 	//	allocating the run state
 	QWEN_RUN_STATE run_state = {};
 	size_t mark_pre_runstate = qwen_arena_mark(arena);		// mark is the usage of the arena after model loading
@@ -630,13 +630,20 @@ i32 nucleus_sampling(f32* logits, const size_t vocab_size, const f32 temp, const
 	} 
 
 	i32 next_token = 0;
+
+	/*
+	while the length of the sequence is lesser than max_sequence_len: 
+	-	generate a token 
+	-	append to the input token sequence 
+	-	sequence_length++ 
+	*/
 	while(*seq_len < max_seq_len){
 		status = qwen_forward(model, &run_state, token_ids, *seq_len, arena);
 		if(status != QWEN_OK){
 			qwen_arena_reset_to(arena, mark_pre_runstate);
 			QWEN_FAIL(status, "qwen_model_forward() failed");
 		} 
-		next_token = nucleus_sampling(run_state.logits, model->vocab_size, 0.9, 40, 0.9, rand_seed);
+		next_token = nucleus_sampling(run_state.logits, model->vocab_size, temp, top_k, top_p, rand_seed);
 		if(next_token == model->eos_token_id)	break;
 		token_ids[(*seq_len)++] = next_token;
 	}

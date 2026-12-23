@@ -11,11 +11,7 @@ Main target for the qwen.c project.
 
 
 static constexpr char MODEL_SAFETENSOR_PATH[] = "src/assets/model.safetensors";
-//	default values for some inference parameters
-static constexpr i32  MAX_TOP_K = 64; 
-static constexpr f32  MAX_TOP_P = 0.99f; 
-static constexpr i32  MAX_SEQ_LEN = 128; 
-static u64 RAND_SEED = 2*4096; 
+static constexpr i32  MAX_POSSIBLE_SEQUENCE = 512; 
 
 
 
@@ -37,14 +33,15 @@ static u64 RAND_SEED = 2*4096;
 
 int main(int argc, char* argv[]){
 	char *help = "";
-	QWEN_CLI_CONFIG config = {.temperature = 0.0f, .top_p = 0.9f, .top_k = 1, .input = "", .seed = 0};
+	QWEN_CLI_CONFIG config = {.temperature = 0.0f, .top_p = 0.9f, .top_k = 1, .input = "", .seed = 4096, .max_seq_len = 16};
 	QWEN_OPTION options[] = {
 		{.short_name = 'h', .long_name = "help",        .dtype = ARG_STR,  .help = "Print the usage of the qwen CLI", .target = &help},
 		{.short_name = 't', .long_name = "temperature", .dtype = ARG_FLOAT,  .help = "Sampling temperature, default = 0.0f", .target = &(config.temperature)},
 		{.short_name = 'p', .long_name = "top_p",       .dtype = ARG_FLOAT,  .help = "Top-P sampling value, default = 0.9f", .target = &(config.top_p)},
-		{.short_name = 'k', .long_name = "top_k",       .dtype = ARG_INT,  .help = "Top-K sampling value, default = 0.9f", .target = &(config.top_k)},
-		{.short_name = 'i', .long_name = "input",       .dtype = ARG_STR,  .help = "Input prompt, default = nullptr", .target = &(config.input)},
-		{.short_name = 's', .long_name = "seed",        .dtype = ARG_INT,  .help = "Random seed, default = 0", .target = &(config.seed)},
+		{.short_name = 'k', .long_name = "top_k",       .dtype = ARG_INT,  .help = "Top-K sampling value, default = 1", .target = &(config.top_k)},
+		{.short_name = 'i', .long_name = "input",       .dtype = ARG_STR,  .help = "Input prompt, default = \'\'", .target = &(config.input)},
+		{.short_name = 's', .long_name = "seed",        .dtype = ARG_INT,  .help = "Random seed, default = 4096", .target = &(config.seed)},
+		{.short_name = 'l', .long_name = "max_seq",     .dtype = ARG_INT,  .help = "Maximum Sequence Length, default = 16", .target = &(config.max_seq_len)},
 	};
 
 	//	validating the CLI arguments
@@ -80,25 +77,25 @@ int main(int argc, char* argv[]){
 
 
 	//	declaring and allocating the model 
-	size_t mark_pre_load = qwen_arena_mark(&ARENA);		// mark is the usage of the arena before model loading
 	QWEN model;
 	status = qwen_model_init(&model);
 	if(status != QWEN_OK)	QWEN_FAIL(status, "Model init failed");
 	status = qwen_model_load(&model, &metadata, &ARENA);
 	if(status != QWEN_OK)	QWEN_FAIL(status, "Model load failed");
-	size_t mark_post_load = qwen_arena_mark(&ARENA);		// mark is the usage of the arena after model loading
 
 	// declaring and allocating the runstate of the model. 
 	//	TEMPORARY, this has to come from parsing and tokenizing the input text input to the CLI  
-	i32 tokens[MAX_SEQ_LEN]    = {9707,11,419,374,264,1273,315,279,2804,16948,45958};		//	"Hello"
-	i32 seq_len         = 11;
+	// i32 tokens[MAX_SEQ_LEN]    = {9707,11,419,374,264,1273,315,279,2804,16948,45958};		//	"Hello"
+	// i32 seq_len         = 11;
+	i32 tokens[MAX_POSSIBLE_SEQUENCE]    = {9707};
+	i32 seq_len         = 1;
 
 
-	//	TODO: TURN THIS INTO A PROPER GENERATION LOOP, ADD MAX_SEQUENCE_LEN TO THE MIX
-	status = qwen_generate(&model, tokens, &seq_len, MAX_SEQ_LEN, &RAND_SEED, &ARENA);
+	//	TOKEN GENERATION LOOP 
+	status = qwen_generate(&model, tokens, &seq_len, config.temperature, config.top_k, config.top_p, config.max_seq_len, &config.seed, &ARENA);
 	if(status != QWEN_OK)	QWEN_FAIL(status, "qwen_generate() failed");
 
-	DUMP_VECTOR(tokens, seq_len, "reference/tokens");
+	// DUMP_VECTOR(tokens, seq_len, "reference/tokens");
 
 
 

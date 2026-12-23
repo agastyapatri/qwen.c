@@ -33,12 +33,12 @@ TEST_BIN    := $(patsubst tests/%.c,$(BUILD)/%,$(TEST_SRC))
 .PHONY: all release debug tests clean
 all: debug
 
-release: $(BUILD)/main
+release: $(BUILD)/qwen
 debug:   $(BUILD)/main_debug
 tests:   $(TEST_BIN)
 
 # ---- link ----
-$(BUILD)/main: $(OBJ_REL)/main.o $(LIB_OBJ_REL)
+$(BUILD)/qwen: $(OBJ_REL)/main.o $(LIB_OBJ_REL)
 	@mkdir -p $(@D)
 	$(CC) $(REL_FLAGS) $^ $(LDLIBS) -o $@
 

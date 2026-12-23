@@ -120,8 +120,10 @@ typedef struct {
 	i32          top_k;
 	const char*  input;
 	i32          steps;
-	i32          seed;
+	u64          seed;
+	i32			 max_seq_len;
 } QWEN_CLI_CONFIG;
+
 
 
 //	qwen CLI option struct

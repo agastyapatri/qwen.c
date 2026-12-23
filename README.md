@@ -52,11 +52,16 @@ make release
 I also plan to provide a more robust build solution with CMake, with targeted builds on Apple and linux.
 
 
-
-
 -------------------
 
-
+##  Current Pursuit 
+The token generation loop is written. What is left to be done: 
+1.  CLI `--input` flag -> `input_token_ids` -> `qwen_generate()`
+2.  Initial benchmarking
+3.  KV Cache
+4.  `QWEN_RUN_STATE->logits` must have an index associated with it, the sorting strategy needs to change in `nucleus_sampling`
+5.  Multithreading 
+6.  Fixing the weight loading strategy: do not copy bf16->fp32
 
 
 
