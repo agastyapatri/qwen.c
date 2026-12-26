@@ -1,3 +1,4 @@
+
 CC      := clang
 CSTD    := -std=c23
 WARN    := -Wall -Wextra -Wpedantic
@@ -30,15 +31,20 @@ LIB_OBJ_DBG := $(patsubst src/%.c,$(OBJ_DBG)/src/%.o,$(LIB_SRC))
 TEST_OBJ    := $(patsubst tests/%.c,$(OBJ_DBG)/tests/%.o,$(TEST_SRC))
 TEST_BIN    := $(patsubst tests/%.c,$(BUILD)/%,$(TEST_SRC))
 
-.PHONY: all release debug tests clean
+.PHONY: all release debug tests bench clean
 all: debug
 
 release: $(BUILD)/qwen
 debug:   $(BUILD)/main_debug
 tests:   $(TEST_BIN)
+bench:   $(BUILD)/bench
 
 # ---- link ----
 $(BUILD)/qwen: $(OBJ_REL)/main.o $(LIB_OBJ_REL)
+	@mkdir -p $(@D)
+	$(CC) $(REL_FLAGS) $^ $(LDLIBS) -o $@
+
+$(BUILD)/bench: $(OBJ_REL)/bench/bench.o $(LIB_OBJ_REL)
 	@mkdir -p $(@D)
 	$(CC) $(REL_FLAGS) $^ $(LDLIBS) -o $@
 
@@ -63,3 +69,4 @@ clean:
 	rm -rf $(BUILD)
 
 -include $(shell find $(BUILD)/obj -name '*.d' 2>/dev/null)
+include $(shell find $(BUILD)/obj -name '*.d' 2>/dev/null)
