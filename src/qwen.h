@@ -209,8 +209,9 @@ i32 sample_token(f32* logits, const size_t vocab_size, const f32 temp, const i32
 
 
 
+typedef void (*QWEN_ON_TOKEN)(i32 token_id, void* user_data);
 
 /*
 Generating tokens up to a desired limit. 
 */
-[[nodiscard]]QWEN_STATUS qwen_generate(QWEN* model, i32* token_ids, i32* seq_len, f32 temp, i32 top_k, f32 top_p, i32 max_seq_len, u64* rand_seed, QWEN_ARENA* arena);
+[[nodiscard]]QWEN_STATUS qwen_generate(QWEN* model, i32* token_ids, i32* seq_len, f32 temp, i32 top_k, f32 top_p, i32 max_seq_len, u64* rand_seed, QWEN_ARENA* arena, QWEN_ON_TOKEN on_token, void* user_data);

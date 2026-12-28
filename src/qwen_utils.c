@@ -267,6 +267,25 @@ QWEN_STATUS qwen_arena_alloc_f32(QWEN_ARENA* arena, f32** out, size_t num){
 	return status;
 }
 
+QWEN_STATUS qwen_arena_alloc_i32(QWEN_ARENA* arena, i32** out, size_t num){
+	if(!(arena && arena->base) || !out){
+		QWEN_FAIL(QWEN_NULLPTR_ERROR, "Argument(s) are NULL");
+	}
+	if(num > (SIZE_MAX / sizeof(i32))){
+		if(out)	*out = nullptr;
+		QWEN_FAIL(QWEN_SIZE_OVERFLOW_ERROR, "%zu elements x %zu element_size, overflows size_t", num, sizeof(i32));
+	}
+	size_t size = num * sizeof(i32);
+	void* _local_ptr = nullptr;
+	QWEN_STATUS status = arena_alloc_bytes(arena, &_local_ptr, size);
+	if(status != QWEN_OK){
+		*out = nullptr;
+		return status; 
+	}
+	*out = (i32*)_local_ptr;
+	return status;
+}
+
 QWEN_STATUS qwen_arena_alloc_u8(QWEN_ARENA* arena, u8** out, size_t num){
 	if(!(arena && arena->base) || !out){
 		QWEN_FAIL(QWEN_NULLPTR_ERROR, "Argument(s) are NULL");

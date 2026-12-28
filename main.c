@@ -34,13 +34,18 @@ static constexpr i32  MAX_POSSIBLE_SEQUENCE = 512;
 
 
 
+static void print_token(i32 token_id, void* user_data){
+	(void)user_data; 
+	printf("%d ", token_id);
+	fflush(stdout);
+}
 
 
 
 
 int main(int argc, char* argv[]){
 	char *help = "";
-	QWEN_CLI_CONFIG config = {.temperature = 0.0f, .top_p = 0.9f, .top_k = 1, .input = "", .seed = 4096, .max_seq_len = 16, .threads = 4};
+	QWEN_CLI_CONFIG config = {.temperature = 0.0f, .top_p = 0.9f, .top_k = 40, .input = "", .seed = 4096, .max_seq_len = 64, .threads = 4};
 	QWEN_OPTION options[] = {
 		{.short_name = 'h', .long_name = "help",        .dtype = ARG_STR,  .help = "Print the usage of the qwen CLI", .target = &help},
 		{.short_name = 't', .long_name = "temperature", .dtype = ARG_FLOAT,  .help = "Sampling temperature, default = 0.0f", .target = &(config.temperature)},
@@ -98,16 +103,19 @@ int main(int argc, char* argv[]){
 	status = qwen_model_load(&model, &metadata, &ARENA);
 	if(status != QWEN_OK)	QWEN_FAIL(status, "Model load failed");
 
-	// declaring and allocating the runstate of the model. 
-	//	TEMPORARY, this has to come from parsing and tokenizing the input text input to the CLI  
 	// i32 tokens[128]    = {9707,11,419,374,264,1273,315,279,2804,16948,45958};		//	"Hello, this is a test of the qwen tokenzier"
 	// i32 seq_len         = 11;
-	i32 tokens[128]    = {9707};
-	i32 seq_len         = 1;
+	// i32 tokens[128]    = {9707};
+	i32* tokens; 
+	status      = qwen_arena_alloc_i32(&ARENA, &tokens, config.max_seq_len);
+	if(status != QWEN_OK)	QWEN_FAIL(status, "qwen_arena_alloc_i32() allocation failed.");
+	tokens[0]   = 9707;
+	i32 seq_len = 1;
+
 
 
 	//	TOKEN GENERATION LOOP 
-	status = qwen_generate(&model, tokens, &seq_len, config.temperature, config.top_k, config.top_p, config.max_seq_len, &config.seed, &ARENA);
+	status = qwen_generate(&model, tokens, &seq_len, config.temperature, config.top_k, config.top_p, config.max_seq_len, &config.seed, &ARENA, &print_token, nullptr);
 	if(status != QWEN_OK)	QWEN_FAIL(status, "qwen_generate() failed");
 
 	DUMP_VECTOR(tokens, seq_len, "reference/tokens");

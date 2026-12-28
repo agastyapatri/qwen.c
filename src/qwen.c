@@ -642,7 +642,7 @@ i32 sample_token(f32* logits, const size_t vocab_size, const f32 temp, const i32
 
 
 
-[[nodiscard]] QWEN_STATUS qwen_generate(QWEN* model, i32* token_ids, i32* seq_len, f32 temp, i32 top_k, f32 top_p, i32 max_seq_len, u64* rand_seed, QWEN_ARENA* arena){
+[[nodiscard]] QWEN_STATUS qwen_generate(QWEN* model, i32* token_ids, i32* seq_len, f32 temp, i32 top_k, f32 top_p, i32 max_seq_len, u64* rand_seed, QWEN_ARENA* arena, QWEN_ON_TOKEN on_token, void* user_data){
 	//	allocating the run state
 	QWEN_RUN_STATE run_state = {};
 	size_t mark_pre_runstate = qwen_arena_mark(arena);		// mark is the usage of the arena after model loading
@@ -672,6 +672,7 @@ i32 sample_token(f32* logits, const size_t vocab_size, const f32 temp, const i32
 		next_token = sample_token(run_state.logits, model->vocab_size, temp, top_k, top_p, rand_seed);
 		if(next_token == model->eos_token_id)	break;
 		token_ids[(*seq_len)++] = next_token;
+		if(on_token)	on_token(next_token, user_data);
 	}
 	return QWEN_OK;
 }

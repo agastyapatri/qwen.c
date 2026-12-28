@@ -266,6 +266,15 @@ QWEN_STATUS qwen_arena_alloc_f32(QWEN_ARENA* arena, f32** out, size_t num);
 [[nodiscard]] QWEN_STATUS qwen_arena_alloc_u8(QWEN_ARENA* arena, u8** out, size_t num);
 
 
+/*
+ * typed wrapper for 32 bit integers over the private _qwen_arena_alloc
+ *
+ * -	QWEN_ARENA* arena: address to the arena being queried
+ * -	f32** out: pointer to the location of the target buffer 
+ * - 	size_t num: number of elements of f32 that the buffer is equalling / size of the f32 array needed.
+*/
+[[nodiscard]] 
+QWEN_STATUS qwen_arena_alloc_i32(QWEN_ARENA* arena, i32** out, size_t num);
 
 typedef struct {
 	const char* name; 	       // points into the mmaped JSON. Not a copy
