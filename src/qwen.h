@@ -118,8 +118,8 @@ Struct defining the intermedate state during the forward pass of a token.
 	-	f32* x: Read only residual stream: [sequence_len, 896]
 	-	f32* h:	Scratch copy of the residual stream to be operated upon: [seq_len, 896]
 	-	f32* q: query projections: [seq_len, 896]
-	-	f32* k: key projection: [seq_len, 128]
-	-	f32* v: value projection: [seq_len, 128]
+	-	f32* k: KV cache, rotated keys: [num_layers, max_seq_len, 128]
+	-	f32* v: KV cache, values: [num_layers, max_seq_len, 128]
 	-	f32* att: attention scores
 	-	f32* hb:  [seq_len, 4864]
 	-	f32* hb2: [seq_len, 4864]
@@ -144,7 +144,7 @@ typedef struct {
 /*
 Allocating memory for and initializing a QWEN_RUN_STATE object
 */
-[[nodiscard]] QWEN_STATUS qwen_runstate_alloc(QWEN_RUN_STATE* run_state, QWEN_ARENA* arena, const size_t max_seq_len, const i32 emb_dim, const i32 num_kv_heads, const i32 num_attention_heads,const i32 mlp_intermediate_size,const i32 vocab_size,const i32 head_dim);
+[[nodiscard]] QWEN_STATUS qwen_runstate_alloc(QWEN_RUN_STATE* run_state, QWEN_ARENA* arena, const size_t max_seq_len, const i32 num_layers, const i32 emb_dim, const i32 num_kv_heads, const i32 num_attention_heads,const i32 mlp_intermediate_size,const i32 vocab_size,const i32 head_dim);
 
 
 
@@ -175,10 +175,12 @@ Important: this function converts bfloat16 (the default datatype in this model.s
 QWEN FORWARD PASS
 
 -	QWEN* model: the initialized model, with loaded weights 
--	i32* token_ids: the input sequence 
+-	i32* token_ids: the new tokens only. Everything before them is read from the KV cache
+-	i32 start_pos: position of token_ids[0] in the sequence = number of tokens already in the KV cache
+-	i32 seq_len: number of new tokens
 -	f32* out: output logits
 */
-[[nodiscard]] QWEN_STATUS qwen_forward(const QWEN* restrict model, QWEN_RUN_STATE* restrict run_state, const i32* restrict token_ids, const i32 seq_len, QWEN_ARENA* arena);
+[[nodiscard]] QWEN_STATUS qwen_forward(const QWEN* restrict model, QWEN_RUN_STATE* restrict run_state, const i32* restrict token_ids, const i32 start_pos, const i32 seq_len, QWEN_ARENA* arena);
 
 
 
@@ -193,15 +195,13 @@ Sampling from the output logits
 	-	return the index. 
 		
 3.	if temp != 0
-	-	scale the logits with 1.0/temp and find the softmax of the logits
-	-	find the softmax of the scaled logits 
-	-	Apply top_k: select the K highest scoring tokens and mask everything else by setting the value = 0
-	-	Apply top_p: walk down the remaining tokens in descending probability order and keep the smallest set whose cumulative probability reaches the value "p". Mask out the remaining
-	-	Renormalize: Recompute softmax again so the probabilities of the remaining pool adds up to 1.0
+	-	Apply top_k: select the K largest logits, with their indices, and ignore everything else
+	-	scale them with 1.0/temp and exponentiate. This is their softmax, up to a constant factor
+	-	Apply top_p: walk down the remaining tokens in descending probability order and keep the smallest set whose cumulative probability reaches the value "p"
 	-	Draw one randomly from that final distribution 
 	-	Return that final token
 */
-i32 nucleus_sampling(f32* logits, const size_t vocab_size, const f32 temp, const i32 top_k, const f32 top_p, u64* rand_seed);
+i32 sample_token(f32* logits, const size_t vocab_size, const f32 temp, const i32 top_k, const f32 top_p, u64* rand_seed);
 
 
 

@@ -36,6 +36,9 @@ Linux only: memory usage is read from /proc.
 #include <sys/stat.h>
 #include <time.h>
 #include <unistd.h>
+#ifdef _OPENMP
+#include <omp.h>
+#endif
 
 
 static constexpr char MODEL_PATH[]  = "src/assets/model.safetensors";
@@ -95,7 +98,7 @@ static QWEN_STATUS engine_load(ENGINE* e){
 	if(status != QWEN_OK)	return status;
 	status = qwen_model_load(&e->model, &e->metadata, &e->arena);
 	if(status != QWEN_OK)	return status;
-	return qwen_runstate_alloc(&e->run_state, &e->arena, BENCH_MAX_SEQ_LEN, HIDDEN_SIZE, NUM_KV_HEADS, NUM_ATTENTION_HEADS, INTERMEDIATE_SIZE, VOCAB_SIZE, 64);
+	return qwen_runstate_alloc(&e->run_state, &e->arena, BENCH_MAX_SEQ_LEN, NUM_HIDDEN_LAYERS, HIDDEN_SIZE, NUM_KV_HEADS, NUM_ATTENTION_HEADS, INTERMEDIATE_SIZE, VOCAB_SIZE, 64);
 }
 
 
@@ -103,12 +106,10 @@ static QWEN_STATUS engine_load(ENGINE* e){
 Computes the logits that follow tokens[0 .. n_total).
 The engine has already seen tokens[0 .. n_past): n_past = 0 is a prefill, n_past = n_total - 1 is one decode step.
 
-There is no KV cache yet, so n_past is ignored and the whole sequence is processed every time.
-With a KV cache, this should run only tokens[n_past .. n_total), starting at position n_past.
+Only tokens[n_past .. n_total) are run. The earlier ones are read from the KV cache.
 */
 static QWEN_STATUS engine_forward(ENGINE* e, const i32* tokens, i32 n_past, i32 n_total){
-	(void)n_past;
-	return qwen_forward(&e->model, &e->run_state, tokens, n_total, &e->arena);
+	return qwen_forward(&e->model, &e->run_state, tokens + n_past, n_past, n_total - n_past, &e->arena);
 }
 
 static f32* engine_logits(ENGINE* e){
@@ -117,7 +118,7 @@ static f32* engine_logits(ENGINE* e){
 
 //	Non-greedy sampling. This is allowed to overwrite the logits
 static i32 engine_sample(f32* logits, u64* seed){
-	return nucleus_sampling(logits, VOCAB_SIZE, 0.9f, 40, 0.9f, seed);
+	return sample_token(logits, VOCAB_SIZE, 0.9f, 40, 0.9f, seed);
 }
 
 static size_t engine_arena_bytes(const ENGINE* e){
@@ -128,6 +129,10 @@ static size_t engine_arena_bytes(const ENGINE* e){
 static void engine_set_threads(i32 n){
 	void (*set)(int) = (void (*)(int))dlsym(RTLD_DEFAULT, "openblas_set_num_threads");
 	if(set)	set(n);
+	//	The call above does not reach the engine's own parallel loops
+	#ifdef _OPENMP
+	omp_set_num_threads(n);
+	#endif
 }
 
 static i32 engine_get_threads(void){
@@ -662,7 +667,7 @@ int main(int argc, char* argv[]){
 		{.short_name = 'h', .long_name = "help",    .dtype = ARG_STR,  .help = "Print the usage of the benchmark", .target = &help},
 		{.short_name = 'l', .long_name = "label",   .dtype = ARG_STR,  .help = "Name of this run, default = date + commit", .target = &label},
 		{.short_name = 'c', .long_name = "compare", .dtype = ARG_STR,  .help = "Label of an earlier run to compare with", .target = &compare},
-		{.short_name = 't', .long_name = "threads", .dtype = ARG_INT,  .help = "Number of BLAS threads, default = 1", .target = &threads},
+		{.short_name = 't', .long_name = "threads", .dtype = ARG_INT,  .help = "Number of threads, for BLAS and the engine's own loops, default = 1", .target = &threads},
 		{.short_name = 'r', .long_name = "reps",    .dtype = ARG_INT,  .help = "Repetitions of each measurement, default = 5", .target = &reps},
 		{.short_name = 'q', .long_name = "quick",   .dtype = ARG_BOOL, .help = "Small workload, to check that everything works", .target = &quick},
 	};

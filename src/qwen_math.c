@@ -32,6 +32,11 @@ void gemm(
 		for(i32 i = 0; i < M; i++)
 			memcpy((C + i*ldc), bias, nbytes_hidden);
 	} 
+	//	A single row is a matrix-vector product. OpenBLAS does not switch to sgemv by itself, and its one-row sgemm is slower
+	if(M == 1 && TransA == QWEN_NO_TRANS && TransB == QWEN_TRANS){
+		cblas_sgemv(CblasRowMajor, CblasNoTrans, N, K, 1.0f, B, ldb, A, 1, beta, C, 1);
+		return;
+	}
 	cblas_sgemm(
 		CblasRowMajor, TransA, TransB,
 		M, N, K, 

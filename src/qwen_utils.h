@@ -122,6 +122,7 @@ typedef struct {
 	i32          steps;
 	u64          seed;
 	i32			 max_seq_len;
+	i32			 threads;
 } QWEN_CLI_CONFIG;
 
 

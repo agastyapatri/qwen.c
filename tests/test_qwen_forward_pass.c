@@ -95,12 +95,12 @@ int main(){
 	QWEN_RUN_STATE holds the intermediate matrices that need to be accessed during the inference process. 
 	*/
 	QWEN_RUN_STATE run_state = {}; 
-	status = qwen_runstate_alloc(&run_state, &ARENA, seq_len, HIDDEN_SIZE, NUM_KV_HEADS, NUM_ATTENTION_HEADS, INTERMEDIATE_SIZE, VOCAB_SIZE, 64);
+	status = qwen_runstate_alloc(&run_state, &ARENA, seq_len, NUM_HIDDEN_LAYERS, HIDDEN_SIZE, NUM_KV_HEADS, NUM_ATTENTION_HEADS, INTERMEDIATE_SIZE, VOCAB_SIZE, 64);
 	if(status != QWEN_OK)	QWEN_FAIL(status, "QWEN_RUN_STATE ALLOCATION FAILED");
 
 
 	clock_gettime(CLOCK_MONOTONIC, &start);
-	status = qwen_forward(&model, &run_state, tokens_1, seq_len, &ARENA);
+	status = qwen_forward(&model, &run_state, tokens_1, 0, seq_len, &ARENA);
 	if(status != QWEN_OK)	QWEN_FAIL(status, "qwen_model_forward() failed");
 	clock_gettime(CLOCK_MONOTONIC, &end);
 	printf("time taken for model forward pass: %lf\n", TIME_ELAPSED(end, start));

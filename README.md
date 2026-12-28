@@ -57,7 +57,7 @@ I also plan to provide a more robust build solution with CMake, with targeted bu
 ##  Current Pursuit 
 The token generation loop is written. What is left to be done: 
 1.  CLI `--input` flag -> `input_token_ids` -> `qwen_generate()`
-2.  Initial benchmarking
+2.  ~Initial benchmarking~
 3.  KV Cache
 4.  `QWEN_RUN_STATE->logits` must have an index associated with it, the sorting strategy needs to change in `nucleus_sampling`
 5.  Multithreading 

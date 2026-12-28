@@ -5,6 +5,9 @@ Main target for the qwen.c project.
 #include <stddef.h>
 #include <stdlib.h>
 #include <time.h>
+#ifdef _OPENMP
+#include <omp.h>
+#endif 
 
 #define QWEN_UTILS_IMPLEMENTATION
 #include "qwen_utils.h"
@@ -22,6 +25,10 @@ static constexpr i32  MAX_POSSIBLE_SEQUENCE = 512;
 		exit(0);\
 	}\
 	size_t written = fwrite(buffer, sizeof(f32), nels, f);\
+	if(written == 0){\
+		fprintf(stderr, "%s failed write\n", path);\
+		exit(0);\
+	}\
 	fclose(f);\
 }while(0)
 
@@ -33,7 +40,7 @@ static constexpr i32  MAX_POSSIBLE_SEQUENCE = 512;
 
 int main(int argc, char* argv[]){
 	char *help = "";
-	QWEN_CLI_CONFIG config = {.temperature = 0.0f, .top_p = 0.9f, .top_k = 1, .input = "", .seed = 4096, .max_seq_len = 16};
+	QWEN_CLI_CONFIG config = {.temperature = 0.0f, .top_p = 0.9f, .top_k = 1, .input = "", .seed = 4096, .max_seq_len = 16, .threads = 4};
 	QWEN_OPTION options[] = {
 		{.short_name = 'h', .long_name = "help",        .dtype = ARG_STR,  .help = "Print the usage of the qwen CLI", .target = &help},
 		{.short_name = 't', .long_name = "temperature", .dtype = ARG_FLOAT,  .help = "Sampling temperature, default = 0.0f", .target = &(config.temperature)},
@@ -42,6 +49,7 @@ int main(int argc, char* argv[]){
 		{.short_name = 'i', .long_name = "input",       .dtype = ARG_STR,  .help = "Input prompt, default = \'\'", .target = &(config.input)},
 		{.short_name = 's', .long_name = "seed",        .dtype = ARG_INT,  .help = "Random seed, default = 4096", .target = &(config.seed)},
 		{.short_name = 'l', .long_name = "max_seq",     .dtype = ARG_INT,  .help = "Maximum Sequence Length, default = 16", .target = &(config.max_seq_len)},
+		{.short_name = 'n', .long_name = "threads",     .dtype = ARG_INT,  .help = "Number of OpenMP threads, default = 4", .target = &(config.threads)},
 	};
 
 	//	validating the CLI arguments
@@ -53,6 +61,13 @@ int main(int argc, char* argv[]){
 		QWEN_FAIL(QWEN_ARG_FORMAT_ERROR, "qwen CLI error");
 		return EXIT_FAILURE;
 	}
+	if(config.threads < 1)
+		QWEN_FAIL(QWEN_BOUNDS_ERROR, "OpenMP threads must be >=1; got %d\n", config.threads);
+	#ifdef _OPENMP 
+	omp_set_num_threads(config.threads);
+	#endif 
+	if(config.max_seq_len < 1 || config.max_seq_len > MAX_POSSIBLE_SEQUENCE)
+		QWEN_FAIL(QWEN_BOUNDS_ERROR, "Qwen max_seq_len must be >= 1 and < %d; got %d\n", MAX_POSSIBLE_SEQUENCE, config.max_seq_len);
 
 
 	//	loading the memory arena 
@@ -85,9 +100,9 @@ int main(int argc, char* argv[]){
 
 	// declaring and allocating the runstate of the model. 
 	//	TEMPORARY, this has to come from parsing and tokenizing the input text input to the CLI  
-	// i32 tokens[MAX_SEQ_LEN]    = {9707,11,419,374,264,1273,315,279,2804,16948,45958};		//	"Hello"
+	// i32 tokens[128]    = {9707,11,419,374,264,1273,315,279,2804,16948,45958};		//	"Hello, this is a test of the qwen tokenzier"
 	// i32 seq_len         = 11;
-	i32 tokens[MAX_POSSIBLE_SEQUENCE]    = {9707};
+	i32 tokens[128]    = {9707};
 	i32 seq_len         = 1;
 
 
@@ -95,7 +110,7 @@ int main(int argc, char* argv[]){
 	status = qwen_generate(&model, tokens, &seq_len, config.temperature, config.top_k, config.top_p, config.max_seq_len, &config.seed, &ARENA);
 	if(status != QWEN_OK)	QWEN_FAIL(status, "qwen_generate() failed");
 
-	// DUMP_VECTOR(tokens, seq_len, "reference/tokens");
+	DUMP_VECTOR(tokens, seq_len, "reference/tokens");
 
 
 
