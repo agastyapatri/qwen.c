@@ -47,7 +47,7 @@ To actually run the project:
 cd path/to/qwen.c
 mkdir -p build 
 make release 
-./build/main --help //to print usage.
+./build/qwen --help //to print usage.
 ```
 I also plan to provide a more robust build solution with CMake, with targeted builds on Apple and linux.
 

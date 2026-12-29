@@ -2,19 +2,20 @@
 Main target for the qwen.c project. 
 */
 #include "qwen.h"
+#include "qwen_tokenizer.h"
 #include <stddef.h>
 #include <stdlib.h>
 #include <time.h>
 #ifdef _OPENMP
 #include <omp.h>
 #endif 
-
 #define QWEN_UTILS_IMPLEMENTATION
 #include "qwen_utils.h"
 
 
 static constexpr char MODEL_SAFETENSOR_PATH[] = "src/assets/model.safetensors";
 static constexpr i32  MAX_POSSIBLE_SEQUENCE = 512; 
+static constexpr char MODEL_VOCAB_PATH[] = "src/assets/vocab.bin";
 
 
 
@@ -33,15 +34,9 @@ static constexpr i32  MAX_POSSIBLE_SEQUENCE = 512;
 }while(0)
 
 
-
-static void print_token(i32 token_id, void* user_data){
-	(void)user_data; 
-	printf("%d ", token_id);
-	fflush(stdout);
-}
-
-
-
+static const u8 vocab[] = {
+	#embed "src/assets/vocab.bin"
+};
 
 int main(int argc, char* argv[]){
 	char *help = "";
@@ -80,7 +75,7 @@ int main(int argc, char* argv[]){
 	status = qwen_arena_init(&ARENA, 2*GiB); //	2 * 1024 * 1024 * 1024 bytes
 	if(status != QWEN_OK) QWEN_FAIL(status, "Metadata arena initialization failed");
 
-	//	loading the safetensors file
+	//	loading the model safetensors file
 	const u8* safetensor_data = nullptr;
 	size_t file_size = 0;
 	status = qwen_safetensors_open(MODEL_SAFETENSOR_PATH, &safetensor_data, &file_size);
@@ -92,8 +87,25 @@ int main(int argc, char* argv[]){
 	if(status != QWEN_OK)	QWEN_FAIL(status, "%s JSON header parsing failed", MODEL_SAFETENSOR_PATH);
 
 
+	//	initializing the tokenizer
+	QWEN_TOKENIZER tok = {};
+	status = qwen_tokenizer_init(&tok, vocab, sizeof(vocab), &ARENA);
+	if(status != QWEN_OK)	QWEN_FAIL(status, "%s QWEN_TOKENIZER initialization failed", MODEL_VOCAB_PATH);
+
+	//	encoding the prompt. tokens holds the prompt and everything generated after it
+	i32* tokens = nullptr; 
+	i32 seq_len = 0;
+	status = qwen_arena_alloc_i32(&ARENA, &tokens, config.max_seq_len);
+	if(status != QWEN_OK)	QWEN_FAIL(status, "qwen_arena_alloc_i32() allocation failed.");
+	status = qwen_encode(&tok, config.input, tokens, config.max_seq_len, &seq_len, &ARENA);
+	if(status != QWEN_OK)	QWEN_FAIL(status, "the prompt could not be encoded, --max_seq is %d", config.max_seq_len);
+	if(seq_len == 0)
+		QWEN_FAIL(QWEN_BOUNDS_ERROR, "the prompt is empty. Provide one with --input \"...\"");
+	if(seq_len == config.max_seq_len)
+		QWEN_FAIL(QWEN_BOUNDS_ERROR, "the prompt fills all %d tokens of --max_seq, which leaves no room to generate", config.max_seq_len);
 
 
+	
 
 
 	//	declaring and allocating the model 
@@ -103,23 +115,15 @@ int main(int argc, char* argv[]){
 	status = qwen_model_load(&model, &metadata, &ARENA);
 	if(status != QWEN_OK)	QWEN_FAIL(status, "Model load failed");
 
-	// i32 tokens[128]    = {9707,11,419,374,264,1273,315,279,2804,16948,45958};		//	"Hello, this is a test of the qwen tokenzier"
-	// i32 seq_len         = 11;
-	// i32 tokens[128]    = {9707};
-	i32* tokens; 
-	status      = qwen_arena_alloc_i32(&ARENA, &tokens, config.max_seq_len);
-	if(status != QWEN_OK)	QWEN_FAIL(status, "qwen_arena_alloc_i32() allocation failed.");
-	tokens[0]   = 9707;
-	i32 seq_len = 1;
-
-
+	//	printing the prompt, so that the generated tokens can be read in context
+	for(i32 i = 0; i < seq_len; i++)
+		print_token(tokens[i], &tok);
 
 	//	TOKEN GENERATION LOOP 
-	status = qwen_generate(&model, tokens, &seq_len, config.temperature, config.top_k, config.top_p, config.max_seq_len, &config.seed, &ARENA, &print_token, nullptr);
+	status = qwen_generate(&model, tokens, &seq_len, config.temperature, config.top_k, config.top_p, config.max_seq_len, &config.seed, &ARENA, &print_token, &tok);
 	if(status != QWEN_OK)	QWEN_FAIL(status, "qwen_generate() failed");
-
-	DUMP_VECTOR(tokens, seq_len, "reference/tokens");
-
+	//
+	// DUMP_VECTOR(tokens, seq_len, "reference/tokens");
 
 
 
@@ -129,6 +133,7 @@ int main(int argc, char* argv[]){
 	status = qwen_safetensors_close(safetensor_data, file_size);
 	if(status != QWEN_OK)	QWEN_FAIL(status, "%s closing failed", MODEL_SAFETENSOR_PATH);
 	status = qwen_arena_destroy(&ARENA);
+
 	return EXIT_SUCCESS;
 }
 #undef DUMP_VECTOR
