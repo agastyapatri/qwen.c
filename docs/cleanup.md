@@ -69,17 +69,17 @@ An alternative is to size the arena exactly: open the safetensors file first, th
 
 Now:
 
-- [ ] Add `--max_new_tokens`, and remove `--max_seq` and `config.max_seq_len`
-- [ ] Remove `MAX_POSSIBLE_SEQUENCE` and the unused `config.steps`
-- [ ] Compute `n_ctx` in `qwen_generate` and check it against `MAX_POSITION_EMBEDDINGS`
-- [ ] Loop over `max_new_tokens` in `qwen_generate`
-- [ ] Rename `run_state->max_seq_len` to `n_ctx`
-- [ ] In `qwen_forward`, rename `start_pos` to `n_past` and `seq_len` to `n_tokens`
-- [ ] Allocate `tokens` with `strlen(input) + max_new_tokens` elements
-- [ ] Raise the arena reservation to 5 GiB
-- [ ] Raise or remove `QWEN_INPUT_LENGTH`, which caps the prompt at 256 bytes
-- [ ] Update `bench/bench.c` and `tests/test_qwen_forward_pass.c` for the renames
-- [ ] Fix the help text: it says `max_seq` defaults to 16 and `top_k` to 1, but they are now 64 and 40
+- [x] Add `--max_new_tokens`, and remove `--max_seq` and `config.max_seq_len`
+- [x] Remove `MAX_POSSIBLE_SEQUENCE` and the unused `config.steps`
+- [x] Compute `n_ctx` in `qwen_generate` and check it against `MAX_POSITION_EMBEDDINGS`
+- [x] Loop over `max_new_tokens` in `qwen_generate`
+- [x] Rename `run_state->max_seq_len` to `n_ctx`
+- [x] In `qwen_forward`, rename `start_pos` to `n_past` and `seq_len` to `n_tokens`
+- [x] Allocate `tokens` with `strlen(input) + max_new_tokens` elements
+- [x] Raise the arena reservation to 5 GiB
+- [x] Raise or remove `QWEN_INPUT_LENGTH`, which caps the prompt at 256 bytes
+- [x] Update `bench/bench.c` and `tests/test_qwen_forward_pass.c` for the renames
+- [x] Fix the help text: it says `max_seq` defaults to 16 and `top_k` to 1, but they are now 64 and 40
 
 Later:
 

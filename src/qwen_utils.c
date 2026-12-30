@@ -124,8 +124,6 @@ QWEN_STATUS QWEN_ARGPARSE(int argc, char* argv[], QWEN_OPTION* options, size_t c
 				}
 
 				else if(options[j].dtype == ARG_STR){
-					if(strlen(option_value) > QWEN_INPUT_LENGTH)
-						QWEN_FAIL(QWEN_STR_BOUND_ERROR, "value for '%s' is %zu chars, max is %d", arg, strlen(option_value), QWEN_INPUT_LENGTH);
 					*((const char**)options[j].target) = option_value;
 
 				}

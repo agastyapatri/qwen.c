@@ -56,7 +56,6 @@ typedef enum {
 
 
 //	buffer sizes to prevent overloads
-static constexpr i32 QWEN_INPUT_LENGTH = 256; 
 static constexpr i32 QWEN_ARG_MAX_LENGTH = 16; 
 
 //	memory sizes for QWEN_ARENA
@@ -119,9 +118,8 @@ typedef struct {
 	f32          top_p;
 	i32          top_k;
 	const char*  input;
-	i32          steps;
 	u64          seed;
-	i32			 max_seq_len;
+	i32			 max_new_tokens;
 	i32			 threads;
 } QWEN_CLI_CONFIG;
 

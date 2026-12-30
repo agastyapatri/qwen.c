@@ -31,7 +31,7 @@
 typedef struct { u8* base; size_t capacity; size_t offset; size_t peak; } QWEN_ARENA;
 ```
 
-- **Reservation.** `qwen_arena_init()` rounds the capacity up to the page size and calls `mmap(MAP_PRIVATE | MAP_ANONYMOUS)`. `main.c` reserves 2 GiB. Pages are zeroed and committed lazily, so only memory that is actually touched costs RAM.
+- **Reservation.** `qwen_arena_init()` rounds the capacity up to the page size and calls `mmap(MAP_PRIVATE | MAP_ANONYMOUS)`. `main.c` reserves 5 GiB. Pages are zeroed and committed lazily, so only memory that is actually touched costs RAM.
 - **Allocation.** `arena_alloc_bytes()` rounds `offset` up to `MEMORY_ALIGNMENT` (64 bytes on Linux, 128 on Apple Silicon, one cache line), returns `base + offset` and bumps the offset. `peak` records the high-water mark, which is used to size the arena.
 - **Rollback.** Individual frees are not supported. Functions take a `qwen_arena_mark()` on entry. If anything fails, `FAIL_RESET` calls `qwen_arena_reset_to(mark)`, so a failed load leaves no half-built state behind.
 - **Release.** `qwen_arena_destroy()` returns the whole block with one `munmap()`.

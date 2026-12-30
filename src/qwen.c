@@ -221,7 +221,7 @@ QWEN_STATUS qwen_model_load(QWEN* model, QWEN_MODEL_METADATA* metadata, QWEN_ARE
 [[nodiscard]] QWEN_STATUS qwen_runstate_alloc(
 	QWEN_RUN_STATE* run_state, 
 	QWEN_ARENA* arena, 
-	const size_t max_seq_len, 
+	const size_t n_ctx, 
 	const i32 num_layers, 
 	const i32 emb_dim, 
 	const i32 num_kv_heads, 
@@ -232,24 +232,24 @@ QWEN_STATUS qwen_model_load(QWEN* model, QWEN_MODEL_METADATA* metadata, QWEN_ARE
 ){
 	const i32 kv_dim = num_kv_heads * head_dim;
 	run_state->kv_dim = kv_dim;
-	run_state->max_seq_len = max_seq_len;
-	QWEN_STATUS status = qwen_arena_alloc_f32(arena, &(run_state->x), max_seq_len * emb_dim);  //	allocating the model residual
+	run_state->n_ctx = n_ctx;
+	QWEN_STATUS status = qwen_arena_alloc_f32(arena, &(run_state->x), n_ctx * emb_dim);  //	allocating the model residual
 	if(status != QWEN_OK)	QWEN_FAIL(status, "run_state->x allocation failed");
-	status = qwen_arena_alloc_f32(arena, &(run_state->x_norm), max_seq_len * emb_dim);	       //	allocating the run state scratch buffer
+	status = qwen_arena_alloc_f32(arena, &(run_state->x_norm), n_ctx * emb_dim);	       //	allocating the run state scratch buffer
 	if(status != QWEN_OK)	QWEN_FAIL(status, "run_state->x_norm allocation failed");
-	status = qwen_arena_alloc_f32(arena, &(run_state->q), max_seq_len * emb_dim);
+	status = qwen_arena_alloc_f32(arena, &(run_state->q), n_ctx * emb_dim);
 	if(status != QWEN_OK)	QWEN_FAIL(status, "run_state->q allocation failed");
-	status = qwen_arena_alloc_f32(arena, &(run_state->k), num_layers * max_seq_len * kv_dim);
+	status = qwen_arena_alloc_f32(arena, &(run_state->k), num_layers * n_ctx * kv_dim);
 	if(status != QWEN_OK)	QWEN_FAIL(status, "run_state->k allocation failed");
-	status = qwen_arena_alloc_f32(arena, &(run_state->v), num_layers * max_seq_len * kv_dim);
+	status = qwen_arena_alloc_f32(arena, &(run_state->v), num_layers * n_ctx * kv_dim);
 	if(status != QWEN_OK)	QWEN_FAIL(status, "run_state->v allocation failed");
-	status = qwen_arena_alloc_f32(arena, &(run_state->o), max_seq_len *  emb_dim);
+	status = qwen_arena_alloc_f32(arena, &(run_state->o), n_ctx *  emb_dim);
 	if(status != QWEN_OK)	QWEN_FAIL(status, "run_state->o allocation failed");
-	status = qwen_arena_alloc_f32(arena, &(run_state->attn_scores), num_attention_heads * max_seq_len);
+	status = qwen_arena_alloc_f32(arena, &(run_state->attn_scores), num_attention_heads * n_ctx);
 	if(status != QWEN_OK)	QWEN_FAIL(status, "run_state->att_scores allocation failed");
-	status = qwen_arena_alloc_f32(arena, &(run_state->mlp_gate), max_seq_len * mlp_intermediate_size);
+	status = qwen_arena_alloc_f32(arena, &(run_state->mlp_gate), n_ctx * mlp_intermediate_size);
 	if(status != QWEN_OK)	QWEN_FAIL(status, "run_state->mlp_gate allocation failed");
-	status = qwen_arena_alloc_f32(arena, &(run_state->mlp_up), max_seq_len * mlp_intermediate_size);
+	status = qwen_arena_alloc_f32(arena, &(run_state->mlp_up), n_ctx * mlp_intermediate_size);
 	if(status != QWEN_OK)	QWEN_FAIL(status, "run_state->mlp_up allocation failed");
 	status = qwen_arena_alloc_f32(arena, &(run_state->logits), vocab_size);
 	if(status != QWEN_OK)	QWEN_FAIL(status, "run_state->logits allocation failed");
@@ -259,7 +259,7 @@ QWEN_STATUS qwen_model_load(QWEN* model, QWEN_MODEL_METADATA* metadata, QWEN_ARE
 #undef NUM_BF16
 
 
-[[nodiscard]] QWEN_STATUS qwen_forward(const QWEN* restrict model, QWEN_RUN_STATE* restrict run_state, const i32* restrict token_ids, const i32 start_pos, const i32 seq_len, QWEN_ARENA* arena){
+[[nodiscard]] QWEN_STATUS qwen_forward(const QWEN* restrict model, QWEN_RUN_STATE* restrict run_state, const i32* restrict token_ids, const i32 n_past, const i32 n_tokens, QWEN_ARENA* arena){
 	#define DUMP_VECTOR(buffer, nels, path) do{\
 		FILE* f = fopen(path, "wb");\
 		if(!f){\
@@ -276,8 +276,8 @@ QWEN_STATUS qwen_model_load(QWEN* model, QWEN_MODEL_METADATA* metadata, QWEN_ARE
 
 	if(!(model && token_ids && run_state && arena))	
 		QWEN_FAIL(QWEN_NULLPTR_ERROR, "Argument(s) are NULL");
-	if(start_pos < 0 || seq_len < 1 || seq_len > run_state->max_seq_len - start_pos)	
-		QWEN_FAIL(QWEN_BOUNDS_ERROR, "start_pos %d + seq_len %d does not fit in max_seq_len %d", start_pos, seq_len, run_state->max_seq_len);
+	if(n_past < 0 || n_tokens < 1 || n_tokens > run_state->n_ctx - n_past)	
+		QWEN_FAIL(QWEN_BOUNDS_ERROR, "n_past %d + n_tokens %d does not fit in n_ctx %d", n_past, n_tokens, run_state->n_ctx);
 	const size_t emb_dim = model->hidden_size;
 	const f32* tok_emb = model->embed;
 	const i32 num_decoder_blocks = model->num_hidden_layers;
@@ -293,14 +293,14 @@ QWEN_STATUS qwen_model_load(QWEN* model, QWEN_MODEL_METADATA* metadata, QWEN_ARE
 	// p = current_token_position
 
 	//	EMBEDDINGS 
-	embed_tokens(tok_emb, token_ids, run_state->x, seq_len, emb_dim);
+	embed_tokens(tok_emb, token_ids, run_state->x, n_tokens, emb_dim);
 
 	/*
 	DUMPING THE FINAL RESIUDAL AT THE END OF EVERY LAYER.
 	*/
 	#ifdef LAYER_DUMP
 		#pragma message("LAYER_DUMP: reference/intermediate_tensors/output/ being populated...")
-		DUMP_VECTOR(run_state->x, seq_len*emb_dim, "reference/intermediate_tensors/output/prompt1_layer_00_embeddings");
+		DUMP_VECTOR(run_state->x, n_tokens*emb_dim, "reference/intermediate_tensors/output/prompt1_layer_00_embeddings");
 	#endif // LAYER_DUMP
 	
 
@@ -308,46 +308,46 @@ QWEN_STATUS qwen_model_load(QWEN* model, QWEN_MODEL_METADATA* metadata, QWEN_ARE
 	//	FORWARDING THROUGH THE DECODER STACK
 	for(i32 i = 0; i < num_decoder_blocks; i++){
 		QWEN_LAYER layer = model->layers[i];
-		//	this layer's part of the KV cache: [max_seq_len, kv_dim]. The new tokens go to rows start_pos and up
-		f32* k_cache = run_state->k + (size_t)i*run_state->max_seq_len*kv_dim;
-		f32* v_cache = run_state->v + (size_t)i*run_state->max_seq_len*kv_dim;
-		rmsnorm(run_state->x, seq_len, layer.attn_norm, run_state->x_norm, eps, model->hidden_size);
+		//	this layer's part of the KV cache: [n_ctx, kv_dim]. The new tokens go to rows n_past and up
+		f32* k_cache = run_state->k + (size_t)i*run_state->n_ctx*kv_dim;
+		f32* v_cache = run_state->v + (size_t)i*run_state->n_ctx*kv_dim;
+		rmsnorm(run_state->x, n_tokens, layer.attn_norm, run_state->x_norm, eps, model->hidden_size);
 		
-		//	QUERY PROJECTION: including transpose dim, gemm(x_norm, WqT) -> [seq_len, 896] x [896, 896]
+		//	QUERY PROJECTION: including transpose dim, gemm(x_norm, WqT) -> [n_tokens, 896] x [896, 896]
 		gemm(QWEN_NO_TRANS, QWEN_TRANS, 
-	   		seq_len, emb_dim, emb_dim,
+	   		n_tokens, emb_dim, emb_dim,
 	   		run_state->x_norm, emb_dim, 
 	   		layer.wq, emb_dim, 
 	   		run_state->q, emb_dim, 
 	   		layer.bq
 		);
 
-		//	KEY PROJECTION: including transpose dim, gemm(x_norm, WkT) -> [seq_len, 896] x [896, 128]
+		//	KEY PROJECTION: including transpose dim, gemm(x_norm, WkT) -> [n_tokens, 896] x [896, 128]
 		//																	M       K       K    N
 		gemm(QWEN_NO_TRANS, QWEN_TRANS, 
-			seq_len, kv_dim, emb_dim,
+			n_tokens, kv_dim, emb_dim,
 			run_state->x_norm, emb_dim, 
 			layer.wk, emb_dim, 
-			k_cache + (size_t)start_pos*kv_dim, kv_dim, 
+			k_cache + (size_t)n_past*kv_dim, kv_dim, 
 			layer.bk
 		);
 
-		//	VALUE PROJECTION: including transpose dim, gemm(x_norm, WvT) -> [seq_len, 896] x [896, 128]
+		//	VALUE PROJECTION: including transpose dim, gemm(x_norm, WvT) -> [n_tokens, 896] x [896, 128]
 		//																	   M       K       K    N
 		gemm(QWEN_NO_TRANS, QWEN_TRANS, 
-			seq_len, kv_dim, emb_dim,
+			n_tokens, kv_dim, emb_dim,
 			run_state->x_norm, emb_dim, 
 			layer.wv, emb_dim, 
-			v_cache + (size_t)start_pos*kv_dim, kv_dim, 
+			v_cache + (size_t)n_past*kv_dim, kv_dim, 
 			layer.bv
 		);
 
 
 		//	CALCULATE ROPE ON run_state->q 
-		rope(run_state->q, start_pos, seq_len, emb_dim, num_query_heads, rope_theta);
+		rope(run_state->q, n_past, n_tokens, emb_dim, num_query_heads, rope_theta);
 
 		//	CALCULATE ROPE ON THE NEW KEYS, inside the cache. The older keys are already rotated
-		rope(k_cache + (size_t)start_pos*kv_dim, start_pos, seq_len, kv_dim, num_kv_heads, rope_theta);
+		rope(k_cache + (size_t)n_past*kv_dim, n_past, n_tokens, kv_dim, num_kv_heads, rope_theta);
 
 		//	CALCULATE THE ATTENTION SCORES FROM THE KEYS AND VALUES CURRENTLY IN THE KV CAHCE 
 
@@ -377,12 +377,12 @@ QWEN_STATUS qwen_model_load(QWEN* model, QWEN_MODEL_METADATA* metadata, QWEN_ARE
 			for tokens in the sequence, up to the current token at position p 
 			calculate the attention score
 		*/
-		#pragma omp parallel for schedule(dynamic,1) if(seq_len > 1)
+		#pragma omp parallel for schedule(dynamic,1) if(n_tokens > 1)
 		for(i32 h = 0; h < num_attention_heads; h++){
-			for(i32 p = 0; p < seq_len; p++){
-				const i32 pos = start_pos + p;	//	position in the whole sequence. p is the row in q and o
+			for(i32 p = 0; p < n_tokens; p++){
+				const i32 pos = n_past + p;	//	position in the whole sequence. p is the row in q and o
 				i32 g = (i32)(h / head_ratio);
-				f32* row_ptr = run_state->attn_scores + (size_t)h*run_state->max_seq_len;
+				f32* row_ptr = run_state->attn_scores + (size_t)h*run_state->n_ctx;
 
 				/*
 				Calculating the attention scores.
@@ -398,8 +398,7 @@ QWEN_STATUS qwen_model_load(QWEN* model, QWEN_MODEL_METADATA* metadata, QWEN_ARE
 				softmax(row_ptr, pos+1);
 
 				/*
-				the attention scores are [num_attention_heads x seq_len x seq_len]
-				each row is a vector of shape [seq_len]
+				the attention scores are [num_attention_heads x n_ctx]: one row per head, reused for every position p
 				each weight in this row is a weight for the head h, for the position p, wrt all other positions up to p 
 				
 				v_row is a row of 64 floats depending on which group of the value vector it is a part of.
@@ -419,7 +418,7 @@ QWEN_STATUS qwen_model_load(QWEN* model, QWEN_MODEL_METADATA* metadata, QWEN_ARE
 
 		//	output projections: gemm(w_o, o)
 		gemm(QWEN_NO_TRANS, QWEN_TRANS, 
-	   		seq_len, emb_dim, emb_dim,
+	   		n_tokens, emb_dim, emb_dim,
 	   		run_state->o, emb_dim, 
 	   		layer.wo, emb_dim, 
 	   		run_state->x_norm, emb_dim, 
@@ -427,29 +426,29 @@ QWEN_STATUS qwen_model_load(QWEN* model, QWEN_MODEL_METADATA* metadata, QWEN_ARE
 		);
 
 		// first residual addition 
-		axpy(seq_len * emb_dim, run_state->x_norm, run_state->x);
+		axpy(n_tokens * emb_dim, run_state->x_norm, run_state->x);
 
 		/*
 		SwiGLU MLP SUBLAYER
 		*/
-		rmsnorm(run_state->x, seq_len, layer.ffn_norm, run_state->x_norm, eps, emb_dim);
+		rmsnorm(run_state->x, n_tokens, layer.ffn_norm, run_state->x_norm, eps, emb_dim);
 
 		/*
 		UP proj: w_up, w_proj   -> [4864, 896]
 		w_down is [896, 4864]
 
-		x_norm is [seq_len, 896]
+		x_norm is [n_tokens, 896]
 
 		the projection is gemm(x_norm, w_transpose)
 
-		M = seq_len 
+		M = n_tokens 
 		K = emb_dim 
 		N = intermediate_size
 
 		
 		*/
 		gemm(QWEN_NO_TRANS, QWEN_TRANS, 
-	   		seq_len, model->intermediate_size, emb_dim,
+	   		n_tokens, model->intermediate_size, emb_dim,
 	   		run_state->x_norm, emb_dim, 
 	   		layer.w_gate, emb_dim, 
 	   		run_state->mlp_gate, model->intermediate_size, 
@@ -457,15 +456,15 @@ QWEN_STATUS qwen_model_load(QWEN* model, QWEN_MODEL_METADATA* metadata, QWEN_ARE
 		);
 
 		// silu-ing the gate projection row by row 
-		// the gate projection is of the shape [seq_len x intermediate_size]
+		// the gate projection is of the shape [n_tokens x intermediate_size]
 		#pragma omp parallel for
-		for(i32 t = 0; t < seq_len; t++){
+		for(i32 t = 0; t < n_tokens; t++){
 			silu(run_state->mlp_gate + t*model->intermediate_size, model->intermediate_size);
 		}
 
 
 		gemm(QWEN_NO_TRANS, QWEN_TRANS, 
-	   		seq_len, model->intermediate_size, emb_dim,
+	   		n_tokens, model->intermediate_size, emb_dim,
 	   		run_state->x_norm, emb_dim, 
 	   		layer.w_up, emb_dim, 
 	   		run_state->mlp_up, model->intermediate_size, 
@@ -474,19 +473,19 @@ QWEN_STATUS qwen_model_load(QWEN* model, QWEN_MODEL_METADATA* metadata, QWEN_ARE
 
 		//	elementwise multiplication of the silu(gate proj) and up proj
 		#pragma omp parallel for
-		for(size_t j = 0; j < (size_t)seq_len * model->intermediate_size; j++){
+		for(size_t j = 0; j < (size_t)n_tokens * model->intermediate_size; j++){
 			run_state->mlp_gate[j] *= run_state->mlp_up[j];
 		}
 
 
 		//	matmul of the down proj weights with the elementwise multiplication
-		//	run_state->mlp_gate = [seq_len x 4864], [M, K]
+		//	run_state->mlp_gate = [n_tokens x 4864], [M, K]
 		//	w_down = [896 x 4864], [N, K]
-		//	M = seq_len 
+		//	M = n_tokens 
 		//	N = 896 
 		//	K = model->intermediate_size
 		gemm(QWEN_NO_TRANS, QWEN_TRANS, 
-	   		seq_len, emb_dim, model->intermediate_size, 
+	   		n_tokens, emb_dim, model->intermediate_size, 
 	   		run_state->mlp_gate, model->intermediate_size, 
 	   		layer.w_down, model->intermediate_size, 
 	   		run_state->x_norm, emb_dim, 
@@ -495,7 +494,7 @@ QWEN_STATUS qwen_model_load(QWEN* model, QWEN_MODEL_METADATA* metadata, QWEN_ARE
 
 
 		//	post MLP residual addtion 
-		axpy(seq_len * emb_dim, run_state->x_norm, run_state->x);
+		axpy(n_tokens * emb_dim, run_state->x_norm, run_state->x);
 
 
 
@@ -507,7 +506,7 @@ QWEN_STATUS qwen_model_load(QWEN* model, QWEN_MODEL_METADATA* metadata, QWEN_ARE
 			char buf_name[buf_size];
 			char* bufptr = buf_name;
 			snprintf(bufptr, buf_size, "reference/intermediate_tensors/output/prompt1_layer_%02d_output", i+1);
-			DUMP_VECTOR(run_state->x, seq_len * emb_dim, buf_name);
+			DUMP_VECTOR(run_state->x, n_tokens * emb_dim, buf_name);
 		#endif // LAYER_DUMP
 	}
 
@@ -517,22 +516,22 @@ QWEN_STATUS qwen_model_load(QWEN* model, QWEN_MODEL_METADATA* metadata, QWEN_ARE
 	
 	take the final rmsnorm of the residual, then matmul with the transpose of the token embedding table 
 	tok_emb = [151936 x 896]
-	x_norm  = [seq_len x 896]
+	x_norm  = [n_tokens x 896]
 	logits  = [1, 151936] = gemm(x_norm_for_last_token, tok_emb_transpose)
 	
 
 
 	*/
-	rmsnorm(run_state->x, seq_len, model->final_norm, run_state->x_norm, eps, emb_dim);
+	rmsnorm(run_state->x, n_tokens, model->final_norm, run_state->x_norm, eps, emb_dim);
 	#ifdef LAYER_DUMP
 		size_t buf_size = 128;
 		char buf_name[buf_size];
 		char* bufptr = buf_name;
 		snprintf(bufptr, buf_size, "reference/intermediate_tensors/output/prompt1_layer_24_output");
-		DUMP_VECTOR(run_state->x_norm, seq_len * emb_dim, buf_name);
+		DUMP_VECTOR(run_state->x_norm, n_tokens * emb_dim, buf_name);
 	#endif // LAYER_DUMP
 	gemv(QWEN_NO_TRANS, model->vocab_size, emb_dim, tok_emb, emb_dim,
-		 run_state->x_norm + (size_t)(seq_len-1)*emb_dim, run_state->logits);
+		 run_state->x_norm + (size_t)(n_tokens-1)*emb_dim, run_state->logits);
 
 
 
@@ -642,11 +641,17 @@ i32 sample_token(f32* logits, const size_t vocab_size, const f32 temp, const i32
 
 
 
-[[nodiscard]] QWEN_STATUS qwen_generate(QWEN* model, i32* token_ids, i32* seq_len, f32 temp, i32 top_k, f32 top_p, i32 max_seq_len, u64* rand_seed, QWEN_ARENA* arena, QWEN_ON_TOKEN on_token, void* user_data){
+[[nodiscard]] QWEN_STATUS qwen_generate(QWEN* model, i32* token_ids, i32* seq_len, f32 temp, i32 top_k, f32 top_p, i32 max_new_tokens, u64* rand_seed, QWEN_ARENA* arena, QWEN_ON_TOKEN on_token, void* user_data){
+	//	the prompt and the new tokens have to fit in the positions that the model supports
+	const i32 n_prompt = *seq_len;
+	if(n_prompt < 1 || max_new_tokens < 1 || max_new_tokens > MAX_POSITION_EMBEDDINGS - n_prompt)
+		QWEN_FAIL(QWEN_BOUNDS_ERROR, "n_prompt %d + max_new_tokens %d: both must be >= 1, and their sum <= %d", n_prompt, max_new_tokens, MAX_POSITION_EMBEDDINGS);
+	const i32 n_ctx = n_prompt + max_new_tokens;
+
 	//	allocating the run state
 	QWEN_RUN_STATE run_state = {};
 	size_t mark_pre_runstate = qwen_arena_mark(arena);		// mark is the usage of the arena after model loading
-	QWEN_STATUS status = qwen_runstate_alloc(&run_state, arena, max_seq_len, NUM_HIDDEN_LAYERS, HIDDEN_SIZE, NUM_KV_HEADS, NUM_ATTENTION_HEADS, INTERMEDIATE_SIZE, VOCAB_SIZE, 64);
+	QWEN_STATUS status = qwen_runstate_alloc(&run_state, arena, n_ctx, NUM_HIDDEN_LAYERS, HIDDEN_SIZE, NUM_KV_HEADS, NUM_ATTENTION_HEADS, INTERMEDIATE_SIZE, VOCAB_SIZE, 64);
 	if(status != QWEN_OK){
 		qwen_arena_reset_to(arena, mark_pre_runstate);
 		QWEN_FAIL(status, "qwen_runstate_alloc() failed");
@@ -656,13 +661,13 @@ i32 sample_token(f32* logits, const size_t vocab_size, const f32 temp, const i32
 	i32 n_past = 0;		//	tokens already in the KV cache
 
 	/*
-	while the length of the sequence is lesser than max_sequence_len: 
+	for each of the max_new_tokens tokens to generate, stopping early at EOS: 
 	-	run the tokens that are not in the KV cache yet: the whole prompt first, then one token at a time
 	-	generate a token 
 	-	append to the input token sequence 
 	-	sequence_length++ 
 	*/
-	while(*seq_len < max_seq_len){
+	for(i32 i = 0; i < max_new_tokens; i++){
 		status = qwen_forward(model, &run_state, token_ids + n_past, n_past, *seq_len - n_past, arena);
 		if(status != QWEN_OK){
 			qwen_arena_reset_to(arena, mark_pre_runstate);

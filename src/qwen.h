@@ -115,15 +115,16 @@ typedef struct { f32 prob;i32 idx;} QWEN_LOGITS;
 /*
 Struct defining the intermedate state during the forward pass of a token.
 
-	-	f32* x: Read only residual stream: [sequence_len, 896]
-	-	f32* h:	Scratch copy of the residual stream to be operated upon: [seq_len, 896]
-	-	f32* q: query projections: [seq_len, 896]
-	-	f32* k: KV cache, rotated keys: [num_layers, max_seq_len, 128]
-	-	f32* v: KV cache, values: [num_layers, max_seq_len, 128]
+	-	f32* x: Read only residual stream: [n_tokens, 896]
+	-	f32* h:	Scratch copy of the residual stream to be operated upon: [n_tokens, 896]
+	-	f32* q: query projections: [n_tokens, 896]
+	-	f32* k: KV cache, rotated keys: [num_layers, n_ctx, 128]
+	-	f32* v: KV cache, values: [num_layers, n_ctx, 128]
 	-	f32* att: attention scores
-	-	f32* hb:  [seq_len, 4864]
-	-	f32* hb2: [seq_len, 4864]
+	-	f32* hb:  [n_tokens, 4864]
+	-	f32* hb2: [n_tokens, 4864]
 	-	f32* logits: [1, 151936]
+	-	i32 n_ctx: capacity of the KV cache, in tokens
 */
 typedef struct {
     f32* x;      
@@ -137,14 +138,14 @@ typedef struct {
     f32* mlp_up;    
     f32* logits; 
 	i32 kv_dim;
-	i32 max_seq_len;
+	i32 n_ctx;
 } QWEN_RUN_STATE;
 
 
 /*
 Allocating memory for and initializing a QWEN_RUN_STATE object
 */
-[[nodiscard]] QWEN_STATUS qwen_runstate_alloc(QWEN_RUN_STATE* run_state, QWEN_ARENA* arena, const size_t max_seq_len, const i32 num_layers, const i32 emb_dim, const i32 num_kv_heads, const i32 num_attention_heads,const i32 mlp_intermediate_size,const i32 vocab_size,const i32 head_dim);
+[[nodiscard]] QWEN_STATUS qwen_runstate_alloc(QWEN_RUN_STATE* run_state, QWEN_ARENA* arena, const size_t n_ctx, const i32 num_layers, const i32 emb_dim, const i32 num_kv_heads, const i32 num_attention_heads,const i32 mlp_intermediate_size,const i32 vocab_size,const i32 head_dim);
 
 
 
@@ -176,11 +177,11 @@ QWEN FORWARD PASS
 
 -	QWEN* model: the initialized model, with loaded weights 
 -	i32* token_ids: the new tokens only. Everything before them is read from the KV cache
--	i32 start_pos: position of token_ids[0] in the sequence = number of tokens already in the KV cache
--	i32 seq_len: number of new tokens
+-	i32 n_past: position of token_ids[0] in the sequence = number of tokens already in the KV cache
+-	i32 n_tokens: number of new tokens
 -	f32* out: output logits
 */
-[[nodiscard]] QWEN_STATUS qwen_forward(const QWEN* restrict model, QWEN_RUN_STATE* restrict run_state, const i32* restrict token_ids, const i32 start_pos, const i32 seq_len, QWEN_ARENA* arena);
+[[nodiscard]] QWEN_STATUS qwen_forward(const QWEN* restrict model, QWEN_RUN_STATE* restrict run_state, const i32* restrict token_ids, const i32 n_past, const i32 n_tokens, QWEN_ARENA* arena);
 
 
 
@@ -212,6 +213,10 @@ i32 sample_token(f32* logits, const size_t vocab_size, const f32 temp, const i32
 typedef void (*QWEN_ON_TOKEN)(i32 token_id, void* user_data);
 
 /*
-Generating tokens up to a desired limit. 
+Generating up to max_new_tokens tokens. Stops early at EOS.
+
+-	i32* token_ids: the prompt. The generated tokens are appended to it, so it needs room for *seq_len + max_new_tokens
+-	i32* seq_len: length of the prompt on entry, prompt + generated tokens on return
+-	i32 max_new_tokens: *seq_len + max_new_tokens cannot be larger than MAX_POSITION_EMBEDDINGS
 */
-[[nodiscard]]QWEN_STATUS qwen_generate(QWEN* model, i32* token_ids, i32* seq_len, f32 temp, i32 top_k, f32 top_p, i32 max_seq_len, u64* rand_seed, QWEN_ARENA* arena, QWEN_ON_TOKEN on_token, void* user_data);
+[[nodiscard]]QWEN_STATUS qwen_generate(QWEN* model, i32* token_ids, i32* seq_len, f32 temp, i32 top_k, f32 top_p, i32 max_new_tokens, u64* rand_seed, QWEN_ARENA* arena, QWEN_ON_TOKEN on_token, void* user_data);

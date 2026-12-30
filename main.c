@@ -5,6 +5,7 @@ Main target for the qwen.c project.
 #include "qwen_tokenizer.h"
 #include <stddef.h>
 #include <stdlib.h>
+#include <string.h>
 #include <time.h>
 #ifdef _OPENMP
 #include <omp.h>
@@ -14,7 +15,6 @@ Main target for the qwen.c project.
 
 
 static constexpr char MODEL_SAFETENSOR_PATH[] = "src/assets/model.safetensors";
-static constexpr i32  MAX_POSSIBLE_SEQUENCE = 512; 
 static constexpr char MODEL_VOCAB_PATH[] = "src/assets/vocab.bin";
 
 
@@ -40,15 +40,15 @@ static const u8 vocab[] = {
 
 int main(int argc, char* argv[]){
 	char *help = "";
-	QWEN_CLI_CONFIG config = {.temperature = 0.0f, .top_p = 0.9f, .top_k = 40, .input = "", .seed = 4096, .max_seq_len = 64, .threads = 4};
+	QWEN_CLI_CONFIG config = {.temperature = 0.0f, .top_p = 0.9f, .top_k = 40, .input = "", .seed = 4096, .max_new_tokens = 64, .threads = 4};
 	QWEN_OPTION options[] = {
 		{.short_name = 'h', .long_name = "help",        .dtype = ARG_STR,  .help = "Print the usage of the qwen CLI", .target = &help},
 		{.short_name = 't', .long_name = "temperature", .dtype = ARG_FLOAT,  .help = "Sampling temperature, default = 0.0f", .target = &(config.temperature)},
 		{.short_name = 'p', .long_name = "top_p",       .dtype = ARG_FLOAT,  .help = "Top-P sampling value, default = 0.9f", .target = &(config.top_p)},
-		{.short_name = 'k', .long_name = "top_k",       .dtype = ARG_INT,  .help = "Top-K sampling value, default = 1", .target = &(config.top_k)},
+		{.short_name = 'k', .long_name = "top_k",       .dtype = ARG_INT,  .help = "Top-K sampling value, default = 40", .target = &(config.top_k)},
 		{.short_name = 'i', .long_name = "input",       .dtype = ARG_STR,  .help = "Input prompt, default = \'\'", .target = &(config.input)},
 		{.short_name = 's', .long_name = "seed",        .dtype = ARG_INT,  .help = "Random seed, default = 4096", .target = &(config.seed)},
-		{.short_name = 'l', .long_name = "max_seq",     .dtype = ARG_INT,  .help = "Maximum Sequence Length, default = 16", .target = &(config.max_seq_len)},
+		{.short_name = 'm', .long_name = "max_new_tokens", .dtype = ARG_INT,  .help = "Maximum number of tokens to generate, default = 64", .target = &(config.max_new_tokens)},
 		{.short_name = 'n', .long_name = "threads",     .dtype = ARG_INT,  .help = "Number of OpenMP threads, default = 4", .target = &(config.threads)},
 	};
 
@@ -66,13 +66,15 @@ int main(int argc, char* argv[]){
 	#ifdef _OPENMP 
 	omp_set_num_threads(config.threads);
 	#endif 
-	if(config.max_seq_len < 1 || config.max_seq_len > MAX_POSSIBLE_SEQUENCE)
-		QWEN_FAIL(QWEN_BOUNDS_ERROR, "Qwen max_seq_len must be >= 1 and < %d; got %d\n", MAX_POSSIBLE_SEQUENCE, config.max_seq_len);
+	//	qwen_generate() checks the sum with the prompt length, which is not known yet
+	if(config.max_new_tokens < 1 || config.max_new_tokens >= MAX_POSITION_EMBEDDINGS)
+		QWEN_FAIL(QWEN_BOUNDS_ERROR, "max_new_tokens must be >= 1 and < %d; got %d\n", MAX_POSITION_EMBEDDINGS, config.max_new_tokens);
 
 
 	//	loading the memory arena 
 	QWEN_ARENA ARENA; 
-	status = qwen_arena_init(&ARENA, 2*GiB); //	2 * 1024 * 1024 * 1024 bytes
+	//	enough for the f32 weights and a run state of MAX_POSITION_EMBEDDINGS tokens. Only the pages that are touched use RAM
+	status = qwen_arena_init(&ARENA, 5*GiB);
 	if(status != QWEN_OK) QWEN_FAIL(status, "Metadata arena initialization failed");
 
 	//	loading the model safetensors file
@@ -93,16 +95,16 @@ int main(int argc, char* argv[]){
 	if(status != QWEN_OK)	QWEN_FAIL(status, "%s QWEN_TOKENIZER initialization failed", MODEL_VOCAB_PATH);
 
 	//	encoding the prompt. tokens holds the prompt and everything generated after it
+	//	every token covers at least one byte, so the prompt cannot have more tokens than bytes
+	const size_t input_len = strlen(config.input);
 	i32* tokens = nullptr; 
 	i32 seq_len = 0;
-	status = qwen_arena_alloc_i32(&ARENA, &tokens, config.max_seq_len);
+	status = qwen_arena_alloc_i32(&ARENA, &tokens, input_len + config.max_new_tokens);
 	if(status != QWEN_OK)	QWEN_FAIL(status, "qwen_arena_alloc_i32() allocation failed.");
-	status = qwen_encode(&tok, config.input, tokens, config.max_seq_len, &seq_len, &ARENA);
-	if(status != QWEN_OK)	QWEN_FAIL(status, "the prompt could not be encoded, --max_seq is %d", config.max_seq_len);
+	status = qwen_encode(&tok, config.input, tokens, (i32)input_len, &seq_len, &ARENA);
+	if(status != QWEN_OK)	QWEN_FAIL(status, "the prompt could not be encoded");
 	if(seq_len == 0)
 		QWEN_FAIL(QWEN_BOUNDS_ERROR, "the prompt is empty. Provide one with --input \"...\"");
-	if(seq_len == config.max_seq_len)
-		QWEN_FAIL(QWEN_BOUNDS_ERROR, "the prompt fills all %d tokens of --max_seq, which leaves no room to generate", config.max_seq_len);
 
 
 	
@@ -115,12 +117,12 @@ int main(int argc, char* argv[]){
 	status = qwen_model_load(&model, &metadata, &ARENA);
 	if(status != QWEN_OK)	QWEN_FAIL(status, "Model load failed");
 
-	//	printing the prompt, so that the generated tokens can be read in context
+	// //	printing the prompt, so that the generated tokens can be read in context
 	for(i32 i = 0; i < seq_len; i++)
 		print_token(tokens[i], &tok);
 
 	//	TOKEN GENERATION LOOP 
-	status = qwen_generate(&model, tokens, &seq_len, config.temperature, config.top_k, config.top_p, config.max_seq_len, &config.seed, &ARENA, &print_token, &tok);
+	status = qwen_generate(&model, tokens, &seq_len, config.temperature, config.top_k, config.top_p, config.max_new_tokens, &config.seed, &ARENA, &print_token, &tok);
 	if(status != QWEN_OK)	QWEN_FAIL(status, "qwen_generate() failed");
 	//
 	// DUMP_VECTOR(tokens, seq_len, "reference/tokens");

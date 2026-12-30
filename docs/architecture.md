@@ -146,7 +146,7 @@ The resulting arena layout (comment in `qwen.c`):
                   └────────────────────── all owned by `QWEN model` ──────────────────────────────┘
 ```
 
-About 494M params × 4 bytes ≈ 1.9 GiB, which is why `main.c` asks for a 2 GiB arena. Once this step finishes, the safetensors mapping could be closed. Nothing in `QWEN` points into it except the tensor `name`s in the metadata.
+About 494M params × 4 bytes ≈ 1.9 GiB, and a run state for the full 32,768 tokens takes about 2.4 GiB more, which is why `main.c` reserves a 5 GiB arena. Once this step finishes, the safetensors mapping could be closed. Nothing in `QWEN` points into it except the tensor `name`s in the metadata.
 
 **Verification:** `reference/qwen_py.c` wraps the loader as a shared library, and `check_model_load.py` compares every tensor with the one HuggingFace loads. This is the template for testing the layers above.
 

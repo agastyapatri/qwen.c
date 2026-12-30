@@ -43,7 +43,7 @@ Linux only: memory usage is read from /proc.
 
 static constexpr char MODEL_PATH[]  = "src/assets/model.safetensors";
 static constexpr char RESULTS_DIR[] = "bench/results";
-static constexpr i32  BENCH_MAX_SEQ_LEN = 1024;		//	capacity of the run state. Fixed, so that memory usage is comparable
+static constexpr i32  BENCH_N_CTX = 1024;		//	capacity of the run state. Fixed, so that memory usage is comparable
 static constexpr i32  MAX_REPS = 50;
 static constexpr i32  MAX_GEN_REPS = 3;				//	the long generation runs take most of the time and vary the least
 static constexpr i32  MAX_THREADS = 256;
@@ -98,7 +98,7 @@ static QWEN_STATUS engine_load(ENGINE* e){
 	if(status != QWEN_OK)	return status;
 	status = qwen_model_load(&e->model, &e->metadata, &e->arena);
 	if(status != QWEN_OK)	return status;
-	return qwen_runstate_alloc(&e->run_state, &e->arena, BENCH_MAX_SEQ_LEN, NUM_HIDDEN_LAYERS, HIDDEN_SIZE, NUM_KV_HEADS, NUM_ATTENTION_HEADS, INTERMEDIATE_SIZE, VOCAB_SIZE, 64);
+	return qwen_runstate_alloc(&e->run_state, &e->arena, BENCH_N_CTX, NUM_HIDDEN_LAYERS, HIDDEN_SIZE, NUM_KV_HEADS, NUM_ATTENTION_HEADS, INTERMEDIATE_SIZE, VOCAB_SIZE, 64);
 }
 
 
@@ -515,7 +515,7 @@ static void fill_prompt(i32* tokens, i32 n){
 Prefills a prompt of n_context tokens `reps` times, then decodes `reps` more tokens one by one.
 */
 static QWEN_STATUS bench_context(ENGINE* e, i32 n_context, i32 reps, CONTEXT_RESULT* result){
-	i32 tokens[BENCH_MAX_SEQ_LEN];
+	i32 tokens[BENCH_N_CTX];
 	f64 prefill[MAX_REPS], ttft[MAX_REPS], decode[MAX_REPS];
 	fill_prompt(tokens, n_context);
 
@@ -552,7 +552,7 @@ static QWEN_STATUS bench_context(ENGINE* e, i32 n_context, i32 reps, CONTEXT_RES
 Greedy generation of n_gen tokens. generated[] receives the tokens of the first repetition.
 */
 static QWEN_STATUS bench_generation(ENGINE* e, i32 n_gen, i32 reps, i32* generated, GEN_RESULT* result){
-	i32 tokens[BENCH_MAX_SEQ_LEN];
+	i32 tokens[BENCH_N_CTX];
 	f64 ttft[MAX_REPS], decode_tps[MAX_REPS], total[MAX_REPS];
 	fill_prompt(tokens, PROMPT_LEN);
 	result->deterministic = true;
@@ -743,8 +743,8 @@ int main(int argc, char* argv[]){
 	const MEMORY memory_loaded = memory_usage();
 
 	//	The first pass is not part of any other result. It pays for page faults, for BLAS starting up, etc.
-	i32 tokens[BENCH_MAX_SEQ_LEN];
-	fill_prompt(tokens, BENCH_MAX_SEQ_LEN);
+	i32 tokens[BENCH_N_CTX];
+	fill_prompt(tokens, BENCH_N_CTX);
 	start = now();
 	if(engine_forward(&engine, tokens, 0, PROMPT_LEN) != QWEN_OK)	return EXIT_FAILURE;
 	const f64 first_pass = now() - start;
