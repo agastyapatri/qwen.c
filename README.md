@@ -1,3 +1,7 @@
+
+
+https://github.com/user-attachments/assets/d5f46e20-4b03-4492-846a-87837198e199
+
 ```
   ████████ █████ ███ █████  ██████  ████████       ██████ 
  ███▒▒███ ▒▒███ ▒███▒▒███  ███▒▒███▒▒███▒▒███     ███▒▒███
@@ -25,6 +29,10 @@ make release
 ./build/qwen --temperature 1.0 --top_k 64 --top_p 0.9 --threads 4 --max_new_tokens 4096 --input "Hey what is going on yall"   
 ```
 In action: 
+
+
+
+https://github.com/user-attachments/assets/eb78839b-5f39-4015-9f5a-de733262b8d8
 
 
 
