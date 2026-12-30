@@ -117,6 +117,10 @@ int main(int argc, char* argv[]){
 	status = qwen_model_load(&model, &metadata, &ARENA);
 	if(status != QWEN_OK)	QWEN_FAIL(status, "Model load failed");
 
+	printf("\n---------------\n");
+	printf("qwen.c output");
+	printf("\n---------------\n");
+
 	// //	printing the prompt, so that the generated tokens can be read in context
 	for(i32 i = 0; i < seq_len; i++)
 		print_token(tokens[i], &tok);
