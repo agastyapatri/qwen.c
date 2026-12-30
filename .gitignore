@@ -11,4 +11,5 @@ cmake/
 reference/intermediate_tensors/
 build_release/
 *.so
+compile_commands.json
 

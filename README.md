@@ -9,7 +9,27 @@
      █████                                                
     ▒▒▒▒▒                                                 
 ```
-This is an almost-from-scratch, autodidactic implementation of `alibaba/qwen2.5-0.5B` inference in C23.
+This is an almost-from-scratch, autodidactic implementation of `alibaba/qwen2.5-0.5B` inference in C23. This project was inspired by similar educational engines like [karpathy's llama.c](https://github.com/karpathy/llama2.c) 
+
+### Some Features
+*   KV Cache 
+*   Multithreading with OpenMP
+*   Top-K with a min-heap
+*   Memory mapped weight loading and arena allocation
+*   BPE tokenizer
+
+### Performance
+| Version | Threads | Prefill (tok/s) | Decode (tok/s) | Total time (s) |
+|:---|---:|---:|---:|---:|
+| Baseline, no KV cache | 1 | 134.9 | 1.51 | 84.15 |
+| Current | 1 | 115.2 | 13.05 | 10.02 |
+| Current | 4 (default) | **265.1** | 18.66 | 6.93 |
+| Current | 16 | 192.9 | **20.92** | **6.45** |
+
+Measured on an i5-1240P with [`bench/bench.c`](bench/bench.c); values are medians. Prefill is for a 128-token prompt. Decode and total time are for 128 greedy tokens after an 11-token prompt. Peak memory use is about 2.8 GiB. To run it yourself: `make bench && ./build/bench --threads 4`.
+
+The KV cache does not affect prefill; the single-thread difference is run-to-run variation.
+
 *   _Note 1: This project is under very active development, things might change at a moment's notice_
 *   _Note 2: This project heavily uses POSIX specific features -- `mmap` and `libomp` being the most significant. **This will not build on windows**_
 *   _Note 3: I built and tested this project with clang on fedora linux, i've not yet tested how, or if, this builds on other systems_
@@ -46,7 +66,6 @@ You can play with some common inference parameters to see exactly how the output
 Usage: qwen [OPTIONS] [ARGS ...]
 
 Options:
-        -h, --help: Show qwen usage and exit
         -h, --help: <string> Print the usage of the qwen CLI
         -t, --temperature: <float> Sampling temperature, default = 0.0f
         -p, --top_p: <float> Top-P sampling value, default = 0.9f
