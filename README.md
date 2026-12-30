@@ -1,7 +1,3 @@
-
-
-https://github.com/user-attachments/assets/d5f46e20-4b03-4492-846a-87837198e199
-
 ```
   ████████ █████ ███ █████  ██████  ████████       ██████ 
  ███▒▒███ ▒▒███ ▒███▒▒███  ███▒▒███▒▒███▒▒███     ███▒▒███
@@ -14,8 +10,6 @@ https://github.com/user-attachments/assets/d5f46e20-4b03-4492-846a-87837198e199
     ▒▒▒▒▒                                                 
 ```
 This is an almost-from-scratch, autodidactic implementation of `alibaba/qwen2.5-0.5B` inference in C23.
-![A schematic of an arena allocator](/docs/qwen25_05b_forward_pass.svg)
-
 *   _Note 1: This project is under very active development, things might change at a moment's notice_
 *   _Note 2: This project heavily uses POSIX specific features -- `mmap` and `libomp` being the most significant. **This will not build on windows**_
 *   _Note 3: I built and tested this project with clang on fedora linux, i've not yet tested how, or if, this builds on other systems_
